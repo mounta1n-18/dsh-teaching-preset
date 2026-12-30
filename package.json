@@ -1,6 +1,6 @@
 {
   "name": "@local/dsh-teaching-preset",
-  "version": "2.2.1",
+  "version": "2.2.2",
   "private": true,
   "type": "module",
   "description": "学习模式 2.2：美式风格教学、随堂表单、知识卡片/导图/图谱、学科目录与跨学科公告、保留底层工具并按需委派完整预设、可排除 AI 用时的学习计时器。",
