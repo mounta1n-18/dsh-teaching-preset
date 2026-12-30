@@ -1,4 +1,4 @@
-# 安装说明（dsh-teaching-preset 2.2.2）
+# 安装说明（dsh-teaching-preset 2.2.3）
 
 ## 前置条件
 
@@ -15,16 +15,16 @@
    ```
 
 2. 在 DSH 中通过插件管理安装这份本地源码目录：在 Plugins 界面选择「添加本地插件 / Add plugin」并选中 `dsh-teaching-preset` 文件夹；或者让 Agent 调用 `plugin_manager` 的 `install_bundle`，`target` 传该目录的绝对路径（例如 `C:\Users\<你>\plugins\dsh-teaching-preset`）。由 DSH 登记并启用 bundle，不要手改 profile 的 `package.json` / `cordis.patch.yml`。
-3. 如果 DSH 提示需要重启才能激活 Host 半边，按提示重启 DSH；仅前端改动时刷新页面即可。确认 bundle 处于启用状态。
+3. **安装完成后先完全退出并重启 DSH**（即使界面没有弹出重启提示也请这样做；只刷新页面不算重启）。重启后确认 bundle 处于启用状态。
 4. 验证：在已登录的 DSH 浏览器会话打开 `http://127.0.0.1:<DSH端口>/dsh-teaching/health`，返回 `{"ok":true,...}` 即 Host 就绪。
-5. 新建会话，Agent 预设选择「学习模式」。首次进入时，插件会把 `初次使用时必读.md` 只注入这一次；模型用表单收集画像并调用 `teach_init`。初始化完成后，右侧应出现「计时器」药丸；点击可展开独立计时器。
+5. **重启 DSH 之后**再新建会话，Agent 预设选择「学习模式」。首次进入时，插件会把 `初次使用时必读.md` 只注入这一次；模型用表单收集画像并调用 `teach_init`。初始化完成后，右侧应出现「计时器」药丸；点击可展开独立计时器。
 6. 可选：再按 <https://github.com/mounta1n-18/dsh-rich-content> 的 INSTALL 安装 `dsh-rich-content`，获得更多富内容围栏与 `web_image_search`。两者可独立工作，安装顺序任意。
-7. 更新：拉取仓库新版本后，如仍被 DSH 以副本方式加载，请在插件管理中重新安装/重启；升级不会删除 `~/DSH-Learning` 学习数据。
+7. 更新：拉取仓库新版本后，如仍被 DSH 以副本方式加载，请在插件管理中重新安装，然后完全退出并重启 DSH 再新建会话；升级不会删除 `~/DSH-Learning` 学习数据。
 
 
 ## 给安装完成的用户发送的提示
 
-> 插件已经装好啦 🎉 请**新建会话**，把模式切换为**「学习模式」**，然后随便发送一条消息开始。
+> 插件已经装好啦 🎉 **请先完全退出并重启 DSH**（只刷新页面不算），重启后再**新建会话**，把模式切换为**「学习模式」**，然后随便发送一条消息开始。
 
 ## 升级与数据
 

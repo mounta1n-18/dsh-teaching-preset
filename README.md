@@ -3,13 +3,13 @@
 DeepSeek Harness（DSH）的教学预设插件：美式风格教学流程、本地判分的随堂表单、知识卡片/导图/图谱/学习时间表/自绘 SVG，按学科维护的学习目录，以及图形化学习计时器（含专注模式成长树）。
 
 - 仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>；搭配的富内容插件：<https://github.com/mounta1n-18/dsh-rich-content>。
-- 当前版本：2.2.2（与 0.4.x 的 DSH 配套，见 `package.json` 的 `engines.dsh`）。
+- 当前版本：2.2.3（与 0.4.x 的 DSH 配套，见 `package.json` 的 `engines.dsh`）。
 - 零第三方 npm 依赖、无需构建：Host 与 Agent 半边是原生 ESM，Client 半边只使用 DSH 自带模块。
 - 可单独安装使用；与 `dsh-rich-content` 搭配时增加通用的原生强调/表格、彩色小药丸、hero/callout/knowledge、联网图廊等。两个插件互不 `import`，各自独立工作。
 
 ## 安装与首次使用
 
-见 [INSTALL.md](INSTALL.md)。安装后在新建会话的预设列表选择「学习模式」。
+见 [INSTALL.md](INSTALL.md)。**安装后请先完全退出并重启 DSH，重启后再新建会话，在预设列表选择「学习模式」**；不要只刷新页面就直接开新会话。
 
 ### 首次安装初始化（由模型执行，只注入一次）
 
