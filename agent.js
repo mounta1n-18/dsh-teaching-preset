@@ -11,6 +11,9 @@ import {
   clearPendingAutoStart, timerReminderText, normalizeStatus, studyProgressText,
 } from './index.js';
 
+// Cordis 依赖声明：apply() 里用到 ctx.tools 与 ctx.systemPrompt，必须显式注入。
+export const inject = ['tools', 'systemPrompt'];
+
 function timerNoticeMessage() {
   return {
     id: randomUUID(),
