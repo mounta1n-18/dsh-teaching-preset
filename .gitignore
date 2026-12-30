@@ -1,0 +1,12 @@
+node_modules/
+*.log
+handover.md
+学习主文档.md
+subjects.json
+_inbox/
+_timer/
+_work/
+2026-*/
+2027-*/
+*.bak
+*.tmp
