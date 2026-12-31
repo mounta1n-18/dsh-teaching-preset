@@ -3,7 +3,7 @@
 DeepSeek Harness（DSH）的教学预设插件：美式风格教学流程、本地判分的随堂表单、知识卡片/导图/图谱/学习时间表/自绘 SVG，按学科维护的学习目录，以及图形化学习计时器（含专注模式成长树）。
 
 - 仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>；搭配的富内容插件：<https://github.com/mounta1n-18/dsh-rich-content>。
-- 当前版本：2.2.3（与 0.4.x 的 DSH 配套，见 `package.json` 的 `engines.dsh`）。
+- 当前版本：2.2.4（与 0.4.x 的 DSH 配套，见 `package.json` 的 `engines.dsh`）。
 - 零第三方 npm 依赖、无需构建：Host 与 Agent 半边是原生 ESM，Client 半边只使用 DSH 自带模块。
 - 可单独安装使用；与 `dsh-rich-content` 搭配时增加通用的原生强调/表格、彩色小药丸、hero/callout/knowledge、联网图廊等。两个插件互不 `import`，各自独立工作。
 
@@ -78,3 +78,7 @@ node --check client.js
 - `web_image_search` 来自可选的 dsh-rich-content；未安装时教学插件用 DSH 原生 `web_search` / `web_fetch` 查找图片 URL。
 - 计时器是本地单用户数据，不做云同步，也不支持多窗口并发写入冲突合并。
 - 不同 DSH 版本可能调整 Client 槽位或常量；升级 DSH 后请先确认 `engines.dsh` 兼容并在新会话验证界面。
+
+## 许可
+
+本项目采用 [MIT + No Capture License (MITNC-1.1)](LICENSE)（SPDX：`LicenseRef-MITNC-1.1`）。它是源码可用许可，不是 OSI 开源许可；`NC` 指 No Capture，并非禁止商业使用。完整条款与免责声明以 [LICENSE](LICENSE) 为准，许可原文来自 [the-shop/mitnc](https://github.com/the-shop/mitnc)。
