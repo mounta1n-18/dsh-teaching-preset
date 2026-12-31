@@ -1,8 +1,8 @@
-# 安装说明（dsh-teaching-preset 2.2.5）
+# 安装说明（dsh-teaching-preset 2.2.6）
 
 ## 前置条件
 
-- 已安装并可运行的 DeepSeek Harness（本版本验证于 0.4.1-alpha.1，支持范围见 `package.json` 的 `engines.dsh`）。
+- 已安装并可运行的 DeepSeek Harness（本版本 Host 已在官方 `latest` 发布 `0.4.0-rc.2` 与开发版 `0.4.1-alpha.1` 实跑验证，支持范围见 `package.json` 的 `engines.dsh`）。
 - 源码或解压包放在任意独立目录，**不要**把学习数据放在插件源码内。
 - 不需要 `npm install` 或构建步骤；无第三方 npm 依赖。
 
