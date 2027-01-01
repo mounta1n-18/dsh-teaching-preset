@@ -995,6 +995,18 @@ function readBody(req, limit = 64 * 1024) {
     req.on('error', reject);
   });
 }
+function deepFreeze(value) {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const key of Object.keys(value)) deepFreeze(value[key]);
+  return value;
+}
+// Same contract as @deepseek-ai/dsh-llm createUserMessage(input): fresh id, role=user, deeply immutable.
+// Kept local so this plugin stays runnable in plain Node without the host package on its import path.
+function makeUserMessage(input) {
+  const body = input && typeof input === 'object' ? input : {};
+  return deepFreeze(structuredClone({ ...body, id: randomUUID(), role: 'user' }));
+}
 
 export function apply(ctx) {
   ctx.effect(() => {
@@ -1070,9 +1082,15 @@ export function apply(ctx) {
         if (saved.length) {
           finalText += '\n\n【作答图片】共 ' + saved.length + ' 张，已保存到本机：\n' + saved.map((a, i) => '- 图片 ' + (i + 1) + (a.questionIndex ? '（第 ' + a.questionIndex + ' 题）' : '') + '：' + a.path).join('\n');
         }
-        const msg = { id: randomUUID(), role: 'user', content: [{ type: 'text', text: finalText }], source: { kind: 'teaching-form', form: 'notice', summary: '表单作答（后台静默）' } };
+        const msg = makeUserMessage({ content: [{ type: 'text', text: finalText }], source: { kind: 'teaching-form', form: 'notice', summary: '表单作答（后台静默）' } });
         agent.followup(msg);
-        sendJson(res, 200, { ok: true, delivered: true, attachments: saved });
+        // Flush when the session service is reachable so the UI's 已送达 reflects a durable queue entry.
+        let persisted = true;
+        try {
+          const sessions = scope.sessions || (typeof scope.get === 'function' ? scope.get('sessions') : null) || ctx.sessions;
+          if (sessions && typeof sessions.flush === 'function' && agent.session) persisted = Boolean(await sessions.flush(agent.session));
+        } catch (flushErr) { persisted = false; }
+        sendJson(res, 200, { ok: true, delivered: true, persisted, messageId: msg.id, attachments: saved });
       } catch (err) { sendJson(res, 400, { ok: false, error: String(err && err.message ? err.message : err) }); }
     },
   }), 'teaching: form submit route'));
@@ -1090,5 +1108,5 @@ export {
   timerStatusText, timerReminderText, timerControlAction, toolText, TOOL_DEFS, makePrompt,
   getBusy, getBusySince, normalizeStatus, persistBusy, readBusy,
   normalizeTextbook, normalizeExamPapers, normalizeTimetable, subjectProgress, workloadSummary, syncSubjectMemory, activeSubject, studyProgressText,
-  formUploadRoot, saveFormAttachments, MAX_FORM_IMAGES, MAX_FORM_IMAGE_BYTES,
+  formUploadRoot, saveFormAttachments, makeUserMessage, MAX_FORM_IMAGES, MAX_FORM_IMAGE_BYTES,
 };

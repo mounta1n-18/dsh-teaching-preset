@@ -183,6 +183,13 @@ window.__ModuleLoader__.load({
       ".drc-prose.drc-prose h5, .drc-prose.drc-prose h6 { margin: 0.7em 0 0.25em; font-size: 0.95em; font-weight: 620; line-height: 1.5; color: inherit; }",
       ".drc-prose.drc-prose em { font-size: 0.88em; font-style: italic; color: inherit; }",
       ".drc-prose.drc-prose del { color: var(--dsw-alias-label-secondary, var(--drc-text-2)); text-decoration: none; opacity: 0.82; }",
+      ".drc-prose code.drc-emph, .drc-prose td code.drc-emph, .drc-prose th code.drc-emph { padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font-family: inherit; font-size: 1em; line-height: inherit; white-space: pre-wrap; }",
+      ".drc-prose code.drc-emph-bold { font-weight: 800; }",
+      ".drc-prose code.drc-emph-dim { color: var(--dsw-alias-label-secondary, var(--drc-text-2)); opacity: 0.78; }",
+      ".drc-prose code.drc-emph-small { font-size: 0.82em; font-style: italic; }",
+      ".drc-prose code.drc-emph-h3 { font-size: 1.12em; font-weight: 700; }",
+      ".drc-prose code.drc-emph-h2 { font-size: 1.24em; font-weight: 800; }",
+      ".drc-prose code.drc-emph-h1 { font-size: 1.36em; font-weight: 860; }",
       ".drc-prose.drc-prose table { display: table; width: 100%; margin: 0.9em 0; border: 0; border-collapse: separate; border-spacing: 0; border-radius: 10px; overflow: hidden; font-size: 0.96em; line-height: 1.6; color: inherit; background: transparent; }",
       ".drc-prose.drc-prose thead { background: color-mix(in srgb, currentColor 5%, transparent); }",
       ".drc-prose.drc-prose th { padding: 10px 14px; text-align: left; font-size: 0.92em; font-weight: 700; color: inherit; background: transparent; border: 0; border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }",
@@ -681,15 +688,39 @@ window.__ModuleLoader__.load({
     const LANGS = ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery'];
 
     // 给会话流里已有的助手 Markdown 正文根节点打标，纯 CSS 内嵌放大标题/表格等；不改变 DOM 结构、不包卡片。
+    // 表格里的写法示例（如 `**文字**`）渲染为真实效果：仅处理单元格内恰好是六档标记的代码片段。
+    function enhanceTableEmphasis(root) {
+      let codes;
+      try { codes = root.querySelectorAll('td code, th code'); } catch (e) { return; }
+      for (const el of codes) {
+        if (!el || el.classList.contains('drc-emph')) continue;
+        if (el.closest('.drc-scope')) continue;
+        const raw = String(el.textContent || '').trim();
+        let cls = ''; let label = '';
+        let m;
+        if ((m = /^\*\*([^*]+)\*\*$/.exec(raw)) || (m = /^__([^_]+)__$/.exec(raw))) { cls = 'drc-emph-bold'; label = m[1]; }
+        else if ((m = /^~~([^~]+)~~$/.exec(raw))) { cls = 'drc-emph-dim'; label = m[1]; }
+        else if ((m = /^\*([^*]+)\*$/.exec(raw))) { cls = 'drc-emph-small'; label = m[1]; }
+        else if ((m = /^###\s+(.+)$/.exec(raw))) { cls = 'drc-emph-h3'; label = m[1]; }
+        else if ((m = /^##\s+(.+)$/.exec(raw))) { cls = 'drc-emph-h2'; label = m[1]; }
+        else if ((m = /^#\s+(.+)$/.exec(raw))) { cls = 'drc-emph-h1'; label = m[1]; }
+        if (!cls || !label.trim()) continue;
+        try {
+          el.classList.add('drc-emph', cls);
+          el.textContent = label.trim();
+        } catch (e) {}
+      }
+    }
     function markProse() {
       if (typeof document === 'undefined') return;
       let roots;
       try { roots = document.querySelectorAll('[data-chat-flow-key] [class*="_markdown"]'); } catch (e) { return; }
       for (const el of roots) {
-        if (!el || el.classList.contains('drc-prose')) continue;
+        if (!el) continue;
         if (el.closest('.drc-scope') || el.closest('pre')) continue;
         if (el.getAttribute('data-markdown-variant') === 'compact') continue;
-        el.classList.add('drc-prose');
+        if (!el.classList.contains('drc-prose')) el.classList.add('drc-prose');
+        enhanceTableEmphasis(el);
       }
     }
 
@@ -713,7 +744,7 @@ window.__ModuleLoader__.load({
           const schedule = () => { if (!raf) raf = requestAnimationFrame(tick); };
           tick();
           const observer = new MutationObserver(schedule);
-          observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+          observer.observe(document.body || document.documentElement, { childList: true, characterData: true, attributes: true, attributeFilter: ['class'], subtree: true });
           return () => { observer.disconnect(); if (raf) cancelAnimationFrame(raf); };
         }, 'rich-content: native prose');
       }
@@ -723,9 +754,9 @@ window.__ModuleLoader__.load({
         Component.displayName = 'RichContentFence_' + lang;
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({ name: 'conversation.chat.markdown.fence', key: lang, id, order: 120 }, Component));
       }
-    try { window.__DSH_RICH_CONTENT__ = { version: '0.3.0', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
+    try { window.__DSH_RICH_CONTENT__ = { version: '0.3.1', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
-    return { inject: ['slots'], apply };
+    return { inject: ['slots'], apply, __test: { enhanceTableEmphasis } };
   },
 });

@@ -27,7 +27,7 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
   assert(fs.existsSync(saved[0].path), 'saved attachment missing on disk');
   assert(path.resolve(saved[0].path).toLowerCase().startsWith(path.resolve(home).toLowerCase()), 'attachment escaped isolated home');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.3.0', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.3.1', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -36,7 +36,7 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.3.0', 'package version');
+assert(pkg.version === '0.3.1', 'package version');
 assert(pkg.private === false, 'package must not be private');
 assert(pkg.license === 'SEE LICENSE IN LICENSE', 'license field');
 assert(pkg.engines && pkg.engines.dsh === '>=0.4.0-rc.1 <0.4.2-0', 'engines.dsh');
@@ -47,12 +47,19 @@ const jsFiles = ['index.js', 'agent.js', 'client.js', 'packages/teaching/index.j
 for (const rel of jsFiles) run(node, ['--check', rel]);
 const teach = await import('../packages/teaching/index.js');
 assert(typeof teach.apply === 'function', 'teaching apply missing');
+assert(typeof teach.apply === 'function', 'teaching apply missing');
+const um1 = teach.makeUserMessage({ content: [{ type: 'text', text: '【表单作答】测试' }], source: { kind: 'teaching-form', form: 'notice', summary: '表单作答（后台静默）' } });
+const um2 = teach.makeUserMessage({ content: [{ type: 'text', text: 'x' }] });
+assert(um1.role === 'user' && um1.source.kind === 'teaching-form' && um1.content[0].text.includes('测试'), 'makeUserMessage shape');
+assert(typeof um1.id === 'string' && um1.id.length > 8 && um1.id !== um2.id, 'makeUserMessage fresh id');
+assert(Object.isFrozen(um1) && Object.isFrozen(um1.content) && Object.isFrozen(um1.content[0]) && Object.isFrozen(um1.source), 'makeUserMessage deep frozen');
+let frozenThrew = false; try { um1.source.kind = 'changed'; } catch (e) { frozenThrew = true; } assert(frozenThrew, 'frozen nested source must reject mutation');
 assert(Array.isArray(teach.TOOL_DEFS) && teach.TOOL_DEFS.some(t => t.name === 'teach_timer_control'), 'teach_timer_control missing');
 const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.3.0', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.3.1', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');
@@ -62,6 +69,24 @@ let captured = null;
 vm.runInNewContext(fs.readFileSync(path.join(root, 'client.js'), 'utf8'), { window: { __ModuleLoader__: { load(c) { captured = c; } } } });
 assert(captured && captured.id === 'dsh-teaching-preset' && typeof captured.factory === 'function', 'root client module id/factory');
 const clientSrc = fs.readFileSync(path.join(root, 'client.js'), 'utf8');
+assert(clientSrc.includes('k=Jd(t,t.slots'), 'rich-ui early fence registration missing from built bundle');
+assert(clientSrc.includes('client module apply failed'), 'per-module apply isolation missing from built bundle');
+let richClientConfig = null;
+vm.runInNewContext(fs.readFileSync(path.join(root, 'packages/rich-content/client.js'), 'utf8'), { window: { __ModuleLoader__: { load(c) { richClientConfig = c; } } } });
+const fakeReact = { createElement() { return null; }, useState() {}, useMemo() {}, useEffect() {} };
+const richClient = richClientConfig.factory((id) => id === 'react' ? fakeReact : { MarkdownText() { return null; } });
+function fakeEl(raw) { const set = new Set(); return { textContent: raw, closest(sel) { return null; }, classList: { contains(c) { return set.has(c); }, add(...cs) { for (const c of cs) set.add(c); } } }; }
+const samples = ['**加粗**', '~~减淡~~', '*减小*', '### 加大', '## 加粗加大', '# 加粗更大'];
+const expected = ['drc-emph-bold', 'drc-emph-dim', 'drc-emph-small', 'drc-emph-h3', 'drc-emph-h2', 'drc-emph-h1'];
+const cells = samples.map(fakeEl); const plainCell = fakeEl('普通代码'); cells.push(plainCell);
+const fakeRoot = { querySelectorAll(sel) { assert(sel === 'td code, th code', 'enhancer queries table cells'); return cells; } };
+richClient.__test.enhanceTableEmphasis(fakeRoot);
+for (let i = 0; i < samples.length; i++) {
+  assert(cells[i].classList.contains('drc-emph') && cells[i].classList.contains(expected[i]), 'table emphasis class ' + samples[i]);
+  assert(!cells[i].textContent.includes('*') && !cells[i].textContent.includes('~') && !cells[i].textContent.includes('#'), 'table emphasis strips markup ' + samples[i]);
+}
+assert(plainCell.textContent === '普通代码' && !plainCell.classList.contains('drc-emph'), 'plain code cell untouched');
+const beforeText = cells[0].textContent; richClient.__test.enhanceTableEmphasis(fakeRoot); assert(cells[0].textContent === beforeText && cells.length === samples.length + 1, 'enhancer is idempotent');
 assert(clientSrc.includes('raw.sendToAgent === false || raw.localOnly === true'), 'quiz default dual-mode marker missing');
 assert(clientSrc.includes('本地自动判分：'), 'quiz grade summary marker missing');
 assert(clientSrc.includes('老师已收到'), 'quiz delivery status missing');

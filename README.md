@@ -2,11 +2,17 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.3.0**
+ - 当前版本：**0.3.1**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
+
+### 0.3.1 修复
+- 表格单元格里用反引号包住的六档强调标记（如 `` `**加粗**` ``）现在会渲染成真实的加粗/加大/减淡/减小样式。
+- `rich-ui` 的声明式围栏改为在客户端加载早期注册，且单个子模块 apply 失败不再拖累其它模块，仪表盘/计算器/实体卡片恢复正常渲染。
+- 作答图片右上角的移除按钮居中对齐；单选题再次点击已选项可取消作答。
+- 表单提交统一走官方 `createUserMessage` 等价的冻结用户消息并通过 `agent.followup` 静默入队，返回消息 id 与持久化状态。
 
 ## 安装与升级
 
@@ -93,6 +99,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.3.0` 到 npm。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.3.0` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.3.1` 到 npm。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.3.1` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。

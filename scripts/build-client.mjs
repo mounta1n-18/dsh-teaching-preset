@@ -26,9 +26,9 @@ const out = [
   '    const __factories = [',
   factories.map((f) => '      (' + f + ')').join(',\n'),
   '    ];',
-  '    const __mods = __factories.map(function (fn) { return fn(require); });',
+  '    const __mods = __factories.map(function (fn, i) { try { return fn(require); } catch (e) { console.error("[dsh-teaching-preset] client factory failed", i, e); return null; } });',
   '    const __inject = Array.from(new Set(__mods.reduce(function (acc, m) { return acc.concat(Array.isArray(m && m.inject) ? m.inject : []); }, [])));',
-  '    return { inject: __inject, apply(ctx) { for (const m of __mods) { if (m && typeof m.apply === "function") m.apply(ctx); } } };',
+  '    return { inject: __inject, apply(ctx) { for (let i = 0; i < __mods.length; i++) { const m = __mods[i]; if (m && typeof m.apply === "function") { try { m.apply(ctx); } catch (e) { console.error("[dsh-teaching-preset] client module apply failed", i, e); } } } } };',
   '  },',
   '});',
   ''
