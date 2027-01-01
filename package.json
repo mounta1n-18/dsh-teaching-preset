@@ -32,7 +32,8 @@
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "prepack": "npm run build",
-    "test": "node scripts/verify-v030.mjs"
+    "test": "node scripts/verify-v030.mjs && node scripts/verify-rich-ui-parity.mjs",
+    "test:rich-ui": "node scripts/verify-rich-ui-parity.mjs"
   },
   "dsh": {
     "bundle": {

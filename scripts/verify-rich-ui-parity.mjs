@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'packages/rich-ui-next/package.json'), 'utf8'));
+assert.equal(pkg.name, 'dsh-rich-ui-next');
+assert.equal(pkg.version, '1.5.4');
+const host = await import(pathToFileURL(path.join(root, 'packages/rich-ui-next/lib/host/index.js')).href);
+for (const name of ['apply', 'buildValidateTool', 'parseRichSpec', 'buildConfigSchema']) assert.equal(typeof host[name], 'function', 'missing host export ' + name);
+const validator = host.buildValidateTool();
+assert.equal(validator.name, 'rich_ui_validate');
+const help = await validator.execute({ helpFor: 'layout' }, {});
+assert.equal(help.valid, true);
+assert.match(help.help, /diagram/);
+const demoPath = path.join(root, 'docs/demos/restrained-signal-map.rich-ui.json');
+const demoText = fs.readFileSync(demoPath, 'utf8');
+const demo = JSON.parse(demoText);
+assert.ok(!JSON.stringify(demo).includes('"type":"svg"'), 'demo must not contain self-drawn SVG nodes');
+const validated = await validator.execute({ document: demoText }, {});
+assert.deepEqual({ valid: validated.valid, errors: validated.errors }, { valid: true, errors: undefined });
+assert.ok(validated.nodes >= 5 && validated.entities === 0);
+const bad = await validator.execute({ document: '{"version":1,"nodes":[{"type":"unknown"}]}' }, {});
+assert.equal(bad.valid, false);
+assert.ok(Array.isArray(bad.errors) && bad.errors.length > 0);
+let factory = null;
+const headChildren = [];
+const styleFactory = () => ({ textContent: '', setAttribute() {}, append() {}, remove() {}, querySelector() { return null; } });
+const body = { querySelectorAll() { return []; }, querySelector() { return null; }, contains() { return false; }, append() {}, appendChild() {}, removeChild() {}, addEventListener() {}, removeEventListener() {} };
+const document = { head: { querySelector() { return null; }, append(el) { headChildren.push(el); } }, body, documentElement: body, querySelector() { return null; }, querySelectorAll() { return []; }, createElement: styleFactory, addEventListener() {}, removeEventListener() {} };
+class FakeMutationObserver { observe() {} disconnect() {} }
+const sandbox = { console, setTimeout, clearTimeout, queueMicrotask, URL, URLSearchParams, TextEncoder, TextDecoder, AbortController, document, MutationObserver: FakeMutationObserver, requestAnimationFrame: (fn) => setTimeout(fn, 0), navigator: { language: 'zh-CN' }, localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} }, window: { __ModuleLoader__: { load(config) { factory = config.factory; } }, addEventListener() {}, removeEventListener() {}, location: { href: 'http://localhost/' } } };
+sandbox.globalThis = sandbox;
+vm.runInNewContext(fs.readFileSync(path.join(root, 'packages/rich-ui-next/lib/host/client.js'), 'utf8'), sandbox, { filename: 'rich-ui-next/client.js' });
+assert.equal(typeof factory, 'function');
+const required = [];
+const stub = new Proxy(function () {}, { get(_target, prop) { if (prop === '__esModule') return false; if (prop === 'then') return undefined; if (prop === Symbol.toPrimitive) return () => ''; return stub; }, apply() { return stub; }, construct() { return {}; } });
+const richUi = factory((specifier) => { required.push(specifier); return stub; });
+assert.ok(required.every((s) => s === 'react' || s.startsWith('react-dom') || s.startsWith('react/')), 'unexpected runtime dependency: ' + required.join(', '));
+for (const name of ['apply', 'inject', 'installDomRenderer', 'parseFence', 'parseFenceResult']) assert.ok(name in richUi, 'missing client export ' + name);
+const parsed = richUi.parseFence(demoText);
+assert.ok(parsed && parsed.version === 1 && Array.isArray(parsed.nodes), 'parseFence should parse the demo');
+const fenceRegistrations = [];
+const requestedSlots = [];
+const slots = {
+  inject(name, callback) { requestedSlots.push(name); callback(); return () => {}; },
+  register(spec, component) { fenceRegistrations.push({ spec, component }); return () => {}; }
+};
+const ctx = {
+  slots,
+  inject(deps, callback) {
+    if (deps.includes('slots')) return callback({ get: (k) => k === 'slots' ? slots : undefined }) ?? (() => {});
+    if (deps.includes('sidebarRight')) return callback({ get: () => undefined }) ?? (() => {});
+    return () => {};
+  }
+};
+const dispose = richUi.apply(ctx);
+assert.ok(requestedSlots.includes('conversation.chat.markdown.fence'), 'early fence slot was not injected');
+const fence = fenceRegistrations.find((r) => r.spec && r.spec.key === 'rich-ui');
+assert.ok(fence, 'rich-ui fence was not registered');
+assert.equal(fence.spec.name, 'conversation.chat.markdown.fence');
+assert.equal(typeof fence.component, 'function');
+if (typeof dispose === 'function') dispose();
+console.log('RICH_UI_PARITY_OK', JSON.stringify({ version: pkg.version, demoTitle: validated.title, demoNodes: validated.nodes, demoSampleValid: true, earlyFenceRegistered: true, exportsChecked: 9 }));

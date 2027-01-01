@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "title": "一张图看懂：从 Z 变换到 FFT",
+  "nodes": [
+    {
+      "type": "text",
+      "variant": "subtitle",
+      "content": "不必死记四套公式。先抓住一个问题：我们站在哪里看信号？"
+    },
+    {
+      "type": "meta",
+      "items": [
+        {
+          "text": "复平面全景"
+        },
+        {
+          "text": "单位圆连续观察"
+        },
+        {
+          "text": "单位圆离散取点"
+        },
+        {
+          "text": "分治计算"
+        }
+      ]
+    },
+    {
+      "type": "diagram",
+      "direction": "vertical",
+      "caption": "线条表示一步步收窄的观察范围；FFT 不改变结果，只改变算法。",
+      "steps": [
+        {
+          "id": "z",
+          "label": "Z 变换 · 先画全景地图",
+          "detail": "X(z)=Σ x[n]z⁻ⁿ；z 的幅度和相位一起记录。",
+          "tone": "muted"
+        },
+        {
+          "id": "dtft",
+          "label": "DTFT · 沿单位圆走一圈",
+          "detail": "令 z=e^{jω}，得到连续频谱 X(e^{jω})，周期为 2π。",
+          "connector": "只看 |z|=1",
+          "tone": "info"
+        },
+        {
+          "id": "dft",
+          "label": "DFT · 把一圈均匀切成 N 份",
+          "detail": "取 ω=2πk/N，只保留 N 个样本 X[k]。",
+          "connector": "等间隔采样",
+          "tone": "accent"
+        },
+        {
+          "id": "fft",
+          "label": "FFT · 用分治走捷径",
+          "detail": "蝶形运算复用中间结果；结果与 DFT 完全相同，复杂度从 O(N²) 降到 O(N log N)。",
+          "connector": "不改结果，只省力气",
+          "tone": "success"
+        },
+        {
+          "id": "back",
+          "label": "回到直觉",
+          "detail": "Z 是地图，DTFT 是散步，DFT 是取点，FFT 是抄近路。",
+          "connector": "一句话带走",
+          "tone": "muted"
+        }
+      ]
+    },
+    {
+      "type": "divider",
+      "label": "同一件事的四种视角"
+    },
+    {
+      "type": "table",
+      "columns": [
+        {
+          "key": "name",
+          "label": "工具"
+        },
+        {
+          "key": "domain",
+          "label": "观察范围"
+        },
+        {
+          "key": "spectrum",
+          "label": "频谱形态"
+        },
+        {
+          "key": "role",
+          "label": "在链条里的角色"
+        }
+      ],
+      "rows": [
+        {
+          "name": "Z 变换",
+          "domain": "整个复平面",
+          "spectrum": "X(z)",
+          "role": "最一般的复频域表示"
+        },
+        {
+          "name": "DTFT",
+          "domain": "单位圆 |z|=1",
+          "spectrum": "连续的 X(e^{jω})",
+          "role": "圆上的 Z 变换"
+        },
+        {
+          "name": "DFT",
+          "domain": "单位圆上的 N 个点",
+          "spectrum": "N 点序列 X[k]",
+          "role": "可计算的离散采样"
+        },
+        {
+          "name": "FFT",
+          "domain": "同 DFT",
+          "spectrum": "同 DFT",
+          "role": "只是更快的算法"
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "tone": "info",
+      "title": "别把 FFT 当成新变换",
+      "content": "FFT 与 DFT 的数值结果相同；如果结果对不上，先检查定义、序号和归一化，而不是怀疑“FFT 公式不同”。"
+    }
+  ]
+}

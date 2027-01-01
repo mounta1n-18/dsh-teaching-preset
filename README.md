@@ -85,8 +85,9 @@ DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`
 ## Rich UI 模块（融合 `dsh-rich-ui-next`）
 
 - 模型可在回答中输出 `rich-ui` 围栏 JSON，渲染指标卡、图表（柱状/折线/面积/环形/散点等）、可排序筛选表格、手风琴、时间线、清单、标签页、局部计算器与表达式、右侧实体面板等；校验工具 `rich_ui_validate` 可在输出前检查 JSON 并给出路径诊断。
-- 上游 `dsh-rich-ui-next@1.5.4` 源码与许可完整保留在 `packages/rich-ui-next/`，并注册为全局插件 `dsh-teaching-preset/rich-ui`。
+- 上游 `dsh-rich-ui-next@1.5.4` 的发布编译产物（`lib/host/`）、提示词、locale、配置补丁与许可保留在 `packages/rich-ui-next/`，并由根 `index.js` 组合应用；不包含上游 TypeScript 源码与测试。
 - 上游提示词/参考资料位于 `packages/rich-ui-next/prompt-rich-ui/`。
+- 功能核对、自动化证据与需重启后复测项见 [`docs/RICH-UI-PARITY.md`](docs/RICH-UI-PARITY.md)；克制线条综合演示在 [`docs/demos/restrained-signal-map.rich-ui.json`](docs/demos/restrained-signal-map.rich-ui.json)。
 
 ## 开发与自检
 
