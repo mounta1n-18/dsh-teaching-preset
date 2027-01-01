@@ -1759,8 +1759,12 @@ function apply(ctx, config) {
     const enableTool = readOption(config, "validateTool", true);
     const owner = toolCtx;
     if (enableTool) {
-      if (hasTool || !owner.tools?.register) return;
+      if (hasTool) return;
       try {
+        // Cordis throws when reading an undeclared service on this context. The
+        // first call happens before inject(['tools']) resolves; stay retryable
+        // so the scoped effect below registers the validator once tools exists.
+        if (!owner.tools?.register) return;
         tool = buildValidateTool();
         disposeTool = owner.tools.register(tool);
         hasTool = true;
@@ -1823,7 +1827,8 @@ function apply(ctx, config) {
       console.warn("[rich-ui] systemPrompt update failed", error);
     }
   };
-  syncTool();
+  // Registration runs only after tools is injected; reading ctx.tools before
+  // that throws in Cordis and used to abort the whole host apply.
   ctx.inject(["tools"], (scope) => {
     toolCtx = scope;
     scope.effect(() => {

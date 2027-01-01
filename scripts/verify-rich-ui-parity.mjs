@@ -24,6 +24,29 @@ assert.ok(validated.nodes >= 5 && validated.entities === 0);
 const bad = await validator.execute({ document: '{"version":1,"nodes":[{"type":"unknown"}]}' }, {});
 assert.equal(bad.valid, false);
 assert.ok(Array.isArray(bad.errors) && bad.errors.length > 0);
+// Cordis throws on reading a service that was not injected. apply() used to touch ctx.tools
+// before inject(['tools']) resolved, aborting before the validator or fence prompt registered.
+let registeredValidator = null;
+let promptSections = 0;
+const strictRoot = {
+  systemPrompt: { section() { promptSections += 1; return () => {}; } },
+  effect(fn) { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {}; },
+  on() { return () => {}; },
+  inject(deps, callback) {
+    if (!deps.includes('tools')) return;
+    const scoped = {
+      tools: { register(tool) { registeredValidator = tool; return () => { if (registeredValidator === tool) registeredValidator = null; }; }, get(name) { return registeredValidator?.name === name ? registeredValidator : undefined; } },
+      effect(fn) { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {}; },
+    };
+    callback(scoped);
+  },
+  get tools() { throw new Error('cannot get property "tools" without inject'); },
+};
+const disposeHost = host.apply(strictRoot, {});
+assert.equal(registeredValidator?.name, 'rich_ui_validate', 'validator must register after tools is injected');
+assert.equal(typeof registeredValidator.execute, 'function');
+assert.ok(promptSections > 0, 'fence prompt section must register alongside validator');
+if (typeof disposeHost === 'function') disposeHost();
 let factory = null;
 const headChildren = [];
 const styleFactory = () => ({ textContent: '', setAttribute() {}, append() {}, remove() {}, querySelector() { return null; } });

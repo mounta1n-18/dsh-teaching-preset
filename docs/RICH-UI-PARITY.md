@@ -52,20 +52,26 @@ npm test
 RICH_UI_PARITY_OK {"version":"1.5.4","demoTitle":"一张图看懂：从 Z 变换到 FFT","demoNodes":6,"demoSampleValid":true,"earlyFenceRegistered":true,"exportsChecked":9}
 ```
 
-脚本还断言：非法 RichSpec 返回 `valid:false`；上游 client 加载时的运行时 require 仅限 React / React DOM 相关宿主依赖。
+脚本还断言：非法 RichSpec 返回 `valid:false`；上游 client 加载时的运行时 require 仅限 React / React DOM 相关宿主依赖；并新增 strict Cordis 注入回归测试（未注入 `tools` 时读取 `ctx.tools` 必须抛错），断言 validator 与 fence prompt 都能在 `inject(['tools'])` 后完成注册且返回可释放的 disposer。
 
-## 5. 尚未完成 / 需重启后真机复测
+## 5. 真机验证记录与仍待复测项
 
-以下项目在旧运行进程里被模块缓存影响，**不能仅凭静态检查报告为真机已通过**：
+已实测（2027-01-02，重启后的运行进程，通过 DSH SDK 与 `plugin_manager`）：
 
-1. 完全退出并重启 DSH，确认 `rich_ui_validate` 工具在会话工具列表可见、可调用。
-2. 在真实会话中输出 `rich-ui` 围栏，确认：不显示原始 JSON、流式输出不闪退/不丢内容、多围栏锚点互不干扰。
-3. 实际交互：表格排序筛选、图表切换/导出、控件 set/reset、表达式计算、右栏实体详情、`send-message` / `open-url` 动作。
-4. 设置页加载不报 `remote.settings` 或 `remote:settings` 注入错误。
-5. 复测既有四项反馈：表格单元格内六档强调、作答图片缩略图删除叉居中、`rich-ui` 原始 JSON 泄露、单选再次点击取消并确保表单回传。
+1. 初次重启后 `rich_ui_validate` 仍缺失。用临时诊断日志定位到真实 Cordis 在 `inject(['tools'])` 之前读取 `ctx.tools` 会抛出 `cannot get property "tools" without inject`，中断了整个 vendored host `apply`，连带丢失 validator 注册和 `rich-ui:fence` prompt。
+2. 修复 vendored `packages/rich-ui-next/lib/host/index.js`：`syncTool` 先判 `hasTool`，把 `owner.tools` 访问移入 try；去掉 `inject` 之前的提前 `syncTool()` 调用；仅由 scoped effect 完成注册。
+3. 通过 `plugin_manager({action:"set_plugin",target:"include:teaching-preset",enabled:true})` 热重载（返回 `application:"applied"`）；重载后 1–2 秒工具列表刷新，真实 SDK 调 `rich_ui_validate({helpFor:"layout"})` 返回 `valid:true`。
+4. 用真实 SDK 提交 `docs/demos/restrained-signal-map.rich-ui.json`，返回 `{"valid":true,"title":"一张图看懂：从 Z 变换到 FFT","nodes":6,"entities":0}`；最终代码 `npm test` 全过，修复后诊断日志不再产生新告警。
+
+以下项目仍需在真实会话里操作验收，**不能仅凭静态检查报告为已通过**：
+
+1. 在真实会话中输出 `rich-ui` 围栏，确认：不显示原始 JSON、流式输出不闪退/不丢内容、多围栏锚点互不干扰。
+2. 实际交互：表格排序筛选、图表切换/导出、控件 set/reset、表达式计算、右栏实体详情、`send-message` / `open-url` 动作。
+3. 设置页加载不报 `remote.settings` 或 `remote:settings` 注入错误。
+4. 复测既有四项反馈：表格单元格内六档强调、作答图片缩略图删除叉居中、`rich-ui` 原始 JSON 泄露、单选再次点击取消并确保表单回传。
 
 ## 6. 已知限制
 
 - 上游源码与完整上游测试不在本仓库内；本仓库的测试只覆盖 vendored 编译产物的导出、注册、解析与示例校验，不等价于上游全部 290 项单测。
 - `rich-ui` 是可选增强围栏；普通回答仍优先原生 Markdown，不能强制每段都套 RichSpec。
-- 若重启后注册仍失败，优先检查运行进程是否确实加载了根 `index.js` 最新版本，以及根 client 合并产物是否已重建（`npm run build`）。
+- 本地 link 安装改动源码后，用 `plugin_manager` 热重载并等 1–2 秒让工具列表刷新即可，不需要重启；若仍缺失，先确认 bundle 根 `index.js` 加载最新版本以及根 client 合并产物已重建（`npm run build`）。
