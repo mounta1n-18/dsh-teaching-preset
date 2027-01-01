@@ -1,86 +1,98 @@
-# dsh-teaching-preset（学习模式）
+# dsh-teaching-preset（教学与富内容一体插件）
 
-DeepSeek Harness（DSH）的教学预设插件：美式风格教学流程、本地判分的随堂表单、知识卡片/导图/图谱/学习时间表/自绘 SVG，按学科维护的学习目录，以及图形化学习计时器（含专注模式成长树）。
+DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>；搭配的富内容插件：<https://github.com/mounta1n-18/dsh-rich-content>。
-- 当前版本：2.2.7（Host 已在官方 `latest` 发布 `0.4.0-rc.2` 与本机开发版 `0.4.1-alpha.1` 实跑验证；支持范围以 `package.json` 的 `engines.dsh` 为准）。
-- 零第三方 npm 依赖、无需构建：Host 与 Agent 半边是原生 ESM，Client 半边只使用 DSH 自带模块。
-- 可单独安装使用；与 `dsh-rich-content` 搭配时增加通用的原生强调/表格、彩色小药丸、hero/callout/knowledge、联网图廊等。两个插件互不 `import`，各自独立工作。
+- 当前版本：**0.3.0**
+- DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
+- 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
+- 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
+- 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
 
-## 安装与首次使用
+## 安装与升级
 
-见 [INSTALL.md](INSTALL.md)。**安装后请先完全退出并重启 DSH，重启后再新建会话，在预设列表选择「学习模式」**；不要只刷新页面就直接开新会话。
+详见 [INSTALL.md](INSTALL.md)。装完或升级后必须**完全退出并重启 DSH**，再新建会话，在预设下拉框中选择「学习模式」。只刷新页面不算重启。
 
-### 首次安装初始化（由模型执行，只注入一次）
+支持两种安装来源：
+1. **GitHub**：克隆/下载本仓库，在 DSH 插件管理中安装本目录；或 `dsh plugin --profile desktop add link:<本目录绝对路径>`。
+2. **npm**：在可联网的机器上执行 `dsh plugin --profile desktop add dsh-teaching-preset`，或在 DSH 插件页输入包名 `dsh-teaching-preset` 安装。（需包已发布到 npm；发布命令见文末）
 
-未初始化时，插件会在 `teaching:preset` 提示词段落末尾附上 `初次使用时必读.md`；初始化完成后这段不会再注入，也不会要求模型读取它。流程：
+## 一级目录与三个二级模块
 
-1. 模型先用 `quiz` 表单（`sendToAgent:true`）收集学校、专业、年级、第一个学科、教材与考试等信息。
-2. 调用 `teach_init`（可省略 `root`）建立学习目录，默认位于用户主目录的 `DSH-Learning`；不会写入插件源码目录。
-3. 用 1 分钟倒计时与专注小树带学生完成两小步计时器教学。
-4. 随后进入第一门学科的教材目录核实、封面展示、历年题检索、分钟级时间表与章节勾选。
+`dsh-teaching-preset` 是唯一对外包；内部代码与包体完全拆开，三者互不 `import`，由根 `cordis.patch.yml` 分别装载：
 
-### 学习数据在哪里
+| 二级目录 | 内部名 | 职责 | 能否独立工作 |
+| --- | --- | --- | --- |
+| `packages/teaching/` | `dsh-teaching-preset` | 学习模式预设 `teaching`、`teach_*` 工具、学科目录/记忆/公告、学习计时器、随堂 `quiz` 表单、知识卡/导图/图谱/时间表/自绘 SVG | 是；不依赖富内容模块即可教学 |
+| `packages/rich-content/` | `dsh-teaching-preset/rich-content` | 原生 Markdown 六档强调/无框表格指南、`pills`/`hero`/`callout`/`otable`/`ptable`/`knowledge`/`svg`/`img`/`gallery` 围栏、`web_image_search` 与同源图片代理缓存 | 是；**任何预设（含 standard/ptc）都加载**，不依赖学习模式 |
+| `packages/rich-ui-next/` | `dsh-teaching-preset/rich-ui` | 融合上游 `dsh-rich-ui-next@1.5.4`：`rich-ui` 围栏声明式富 UI（指标卡、图表、可排序表格、时间线、清单、实体面板、局部计算与表达式）与校验工具 `rich_ui_validate` | 是；随根包全局加载，不依赖学习模式 |
 
-- 默认学习根目录：`~/DSH-Learning`（可用 `teach_init({root})` 指定其它独立目录，不能选在插件源码目录内）。
-- 根目录内：`学习主文档.md`（简洁学生画像与索引）、`subjects.json`（代码可读学科目录）、`<学期>/<学科>/memory.md`（单学科记忆）、`_inbox/`（跨学科即时公告，文件名如 `del-26-12-29-23-59.md`，过期清理）、`_timer/`（计时状态与历史）、`_work/`（临时工作文档）。
-- 运行时配置与独立计时数据：`~/.dsh/teaching-preset/config.json`、`~/.dsh/teaching-preset/standalone-timer/`。
-- 卸载或更新插件不会删除这些学习数据；它们不在发布包文件列表内。
+根目录的 `client.js` 由 `scripts/build-client.mjs` 从三个模块的 client 构建而来，不要手改；改二级目录源码后执行 `npm run build`。
 
-## 界面功能
+### 迁移与独立开发
 
-- **随堂表单 `quiz`**：single / multiple / combo（含末项自填）/ boolean / fill / text；固定答案题预填 `answer`、`explanation`、`steps`，全部答完才提交，在浏览器本地判分，不调用模型批改；错题记入本地错题本。`sendToAgent:true` 的表单提交后会在后台静默把作答交还当前模型（初始化、章节勾选）。
-- **知识卡片与图形**：`kcard` 多彩知识卡、`mindmap` 思维导图、`kgraph` 知识图谱、`timetable` 学习时间表、`tsvg` 自绘 SVG 及内置小药丸。支持 LaTeX（`$...$` / `$$...$$`）。
-- **学习计时器**：右侧药丸展开；倒计时/正计时、时/分/秒三列滚轮、学科选择、可选“不计入 AI 工作用时”；专注模式默认居右并持久化位置，运行时树苗生长，结束时结果提醒；显示时机可在 设置 → 学习计时 中切换（仅学习模式 / 始终 / 关闭）。独立计时无需初始化学习目录也可用。
-- **学习模式标签**：当前会话使用 `teaching` 预设时在会话标题旁显示。
+- 原 `dsh-rich-content` 仓库不再单独发布 v0.3.0；它的后续开发在本仓库 `packages/rich-content/` 进行，仍保持不 `import` 教学模块，可以独立拆出为单独包。
+- 原教学仓库（本仓库历史）根目录文件已 `git mv` 到 `packages/teaching/`；嵌套 `package.json` 仅用于独立开发/测试，不是另一个需要安装的 bundle。
+- 三个模块的 Host 路由前缀互不冲突：`/dsh-teaching/*`、`/dsh-rich-content/*`、rich-ui 内部路由。
 
-## 给模型的工具
+## 教学模块：学习模式
 
-| 工具 | 用途 |
-| --- | --- |
-| `teach_init` | 首次初始化学习目录与学情画像（root 可省略） |
-| `teach_profile_update` | 更新简洁学习主文档中的画像 |
-| `teach_subjects` | 读取/维护学科目录、教材、历年题、分钟级时间表与章节进度 |
-| `teach_memory` | 读写单学科 `memory.md` |
-| `teach_notice` | 发布/列出/清理跨学科公告 |
-| `teach_timer_read` | 读取实时计时状态与学习历史（默认最近 24 小时） |
-| `teach_timer_control` | 排定自动开始、暂停/继续/重置/取消/查看计时；回答结束后自动开始。教学计时用 `studyMinutes` + `questionMinutes` 分别给出学习讲解与做题分钟数，后端相加为总倒计时 |
-| `teach_status` | 查看是否初始化、根目录、画像、学科数与计时器 |
+### 初始化与学习目录
 
-`teach_*` 工具、教学提示词、进度/计时状态注入都只在 `teaching` 预设作用域注册，其它预设的智能体不可见也不可调用。
+- 未初始化时提示词尾部会注入一次 `初次使用时必读.md`，初始化完成后不再注入，也不鼓励后续模型读取。流程：开场展示字体/卡片/导图 → 一张固定 `quiz` 表单收集学校、专业、年级、第一个学科、教材、考试时间、难度、重要性与备注（**只能**用内置 quiz，不拆成原生逐题提问）→ 后台静默把表单交还模型 → `teach_init`（可省略 `root`，默认 `~/DSH-Learning`，拒绝落在插件源码内）→ 两节番茄钟小树教学 → 第一门学科的教材目录核实、历年题检索、分钟级时间表与章节勾选。
+- 学习根目录：`学习主文档.md`（简洁画像与索引）、`subjects.json`（代码可读学科目录）、`<学期>/<学科>/memory.md`（单科记忆）、`_inbox/`（跨学科公告，文件名如 `del-26-12-29-23-59.md`，过期自动清理）、`_timer/`（计时状态与历史）、`_work/`（临时文档与表单上传图片）。
+- 运行时配置与独立计时：`~/.dsh/teaching-preset/config.json`、`~/.dsh/teaching-preset/standalone-timer/`。卸载/更新插件不会删除学习数据。
 
-教学流程为「概念讲解 → 基础概念小测（2–4 题，全对才进入）→ 正式考试难度小考（覆盖该章节全部知识点，包含选择、填空与至少 1 道计算/解答/证明题，参考历年真题题型）→ 订正与变式复测」，小考全部通过后才把节点标记完成。时间表按简单章节 15–20 分钟、复杂章节 30–60 分钟规划学习时间；初测通常 3–8 分钟，正式难度小考通常 10–25 分钟。
+### 随堂表单 `quiz`（两种模式 + 多图作答）
 
-### 工具边界与按需恢复（2.2.0）
+支持 `single` / `multiple` / `combo`（末项可自填）/ `boolean` / `fill` / `text` 题型；固定答案题预填 `answer`、`explanation`、`steps`、`source`，界面即时本地判分并展示解析；错题进入本地错题本。题目可以留空，`questions` 可以为空数组并直接提交。
 
-- **常驻底层工具**：`tool-pwsh`（Windows）/ `tool-bash`（非 Windows）、`tool-fs`、`tool-fs-search`、`tool-jobs`、`tool-web`、`tool-ask-user`、`tool-todo`、`present`。模型可以直接读写工作目录、运行脚本、搜索资料，完成初始化与学习工作文档。
-- **办公三件套**：预设挂载 `skill-filesystem`、`tool-skill`、`tool-document`；加载 DSH 自带的 `office` 技能后，`document_render` / `document_convert` / `document_recalculate` 自动就绪，可读、写、校验 Word / Excel / PowerPoint 与 PDF。`office-kit` 与 `skill-office` 由官方 Web/Desktop 宿主全局提供（与 `standard` 预设相同，不在本插件里重复挂载）。
-- **按需技能**：模型可先看 `skill` 目录，再只加载需要的技能说明，不必把全部技能内容常驻上下文。
-- **官方完整链恢复**：挂载 `subagent`（`spawn`），默认子预设为 `ptc`，可显式选择 `ptc` 或 `standard`。日常教学不注入 CUA、计划模式、定时任务、插件管理等旁支工具；确实需要被裁剪的能力时，模型把自包含任务委派给完整预设的子智能体并取回结果，不需要用户手动切换预设。
-- 教学规程仍统一在 `index.js` 的 `makePrompt`；`cordis.patch.yml` 只保留一行角色 persona 与工具装配，不恢复冗长的开发指令。
-## 独立工作与搭配
+**每道题都可以拖入或点击选择多张图片作答**（最多 12 张/表单，客户端逐题最多 8 张；支持 PNG/JPEG/WebP/GIF/BMP，单张原图上限 8MB，大图自动压缩）。拖入后立即显示缩略图网格，可逐张移除；提交时按题上传到本机，老师模型会在回传文本中收到每张图的保存路径，可直接读取批改。
 
-- **单独使用**：`quiz`、`kcard`、`mindmap`、`kgraph`、`timetable`、`tsvg`、学习目录与计时器全部可用；教学提示词只推荐本插件自己能渲染的围栏。
-- **搭配 dsh-rich-content**：模型同时得到富内容插件注入的 `rich-content:guide`，可使用其原生 Markdown 强调/表格增强、`pills`、`hero`、`callout`、`knowledge`、`img`、`gallery` 与 `web_image_search`。教学插件自带 `tsvg` 的 `pills` 字段不依赖富内容插件。
-- **搭配其它插件**时无需额外配置；Host 路由均在 `/dsh-teaching/*` 下，Client 样式/槽位前缀为 `teaching`/`tch-`。
+**两种提交模式：**
+- **默认（不写参数或 `sendToAgent: true`）**：提交瞬间既在本地判分并展开答案解析，又**在后台静默**把作答文本、每题本地判定（正确/错误/主观待批改）、自动判分数、主观题数与图片绝对路径交给当前老师模型并唤醒它继续批改讲解。不会在会话里显示重复的用户气泡。
+- **纯本地模式（必须显式写 `"sendToAgent": false`，或 `"localOnly": true`）**：只做客户端本地自动判分与解析展示，完全不向宿主回传、不唤醒模型。
 
-## 健康检查与自检
-
-- Host 健康路由：`GET /dsh-teaching/health` → `{"ok":true,...}`（受 DSH 登录鉴权保护，浏览器登录会话下访问）。
-- 语法检查（任意 Node 20+ 或 DSH 自带的 Node 均可）：
-
-```powershell
-node --check index.js
-node --check agent.js
-node --check client.js
+```quiz
+{"title":"随堂小测","questions":[{"id":"q1","type":"single","question":"阶码全 1、尾数全 0 表示什么？","options":["零","无穷","NaN","普通数"],"answer":"B","explanation":"E 全 1、F=0 为无穷。"}]}
 ```
 
-## 已知限制
+```quiz
+{"title":"纯本地默写（不回传）","sendToAgent":false,"questions":[{"id":"d1","type":"fill","question":"$\\frac{d}{dt}\\sin t = ?$","answer":["\\cos t","cos t"],"explanation":"$\\cos t$"}]}
+```
 
-- `web_image_search` 来自可选的 dsh-rich-content；未安装时教学插件用 DSH 原生 `web_search` / `web_fetch` 查找图片 URL。
-- 计时器是本地单用户数据，不做云同步，也不支持多窗口并发写入冲突合并。
-- 不同 DSH 版本可能调整 Client 槽位或常量；升级 DSH 后请先确认 `engines.dsh` 兼容并在新会话验证界面。
+### 计时器与专注模式
 
-## 许可
+- 右侧「计时器」药丸展开 iOS 风格卡片：正计时/倒计时、时/分/秒三列滚轮、自定义圆角学科下拉、可选「不计入 AI 工作用时」、开始/暂停/重置。
+- 专注模式默认居右，位置（左/中/右）跨会话持久化；树苗只在运行时生长，暂停冻结，结束时苹果掉落提醒休息。
+- 模型工具 `teach_timer_control` 可排定 `schedule_start`，支持 `studyMinutes` 与 `questionMinutes` 拆分学习与做题时间（后端相加为总倒计时）；倒计时在**当轮模型回答结束时**启动。`teach_timer_read` 读取状态与近 24 小时历史；系统约每 3 轮自动附上计时状态。计时工具仅 `teaching` 预设可用。
 
-本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（SPDX：`LicenseRef-MITNC-1.0`）。它授予除排除方以外的主体 MIT 式使用、修改、再分发和商业使用权利；排除方为 Anthropic, PBC 及其关联方、代表其行事的人员，以及 Claude、Claude Code、ClaudeBot 等由其拥有、运营或控制的产品、服务和自动化系统。该协议属于源码可用许可，不是 OSI 开源许可。完整条款与免责声明以 [LICENSE](LICENSE) 为准；许可原文固定在 [the-shop/mitnc v1.0](https://github.com/the-shop/mitnc/tree/v1.0)（上游后续版本已更名改稿）。
+### 其它教学围栏
+
+`kcard` 知识卡、`mindmap` 思维导图、`kgraph` 知识图谱、`timetable` 时间表、`tsvg` 自绘 SVG（含药丸）；全部支持 LaTeX。模型工具：`teach_init`、`teach_profile_update`、`teach_subjects`、`teach_memory`、`teach_notice`、`teach_timer_read`、`teach_timer_control`、`teach_status`。
+
+## 富内容模块（所有预设可用）
+
+- 正文优先原生 Markdown：六档强调（`**加粗**`、`### 加大`、`~~减淡~~`、`*减小*`、`## 加粗&加大`、`# 加粗&更大`）与无框 GFM 表格；彩色只作点睛，`pills` 仅作小号注释（8 色：blue/cyan/green/amber/red/purple/pink/gray）。
+- 围栏：`pills`、`hero`、`callout`、`ptable`、`otable`、`knowledge`、`svg`、`img`、`gallery`。全部支持 LaTeX（内嵌 DSH 自带 MarkdownText/KaTeX）。
+- `web_image_search` 工具：模型自主搜图；宿主端校验公网 DNS、下载并缓存图片，改用同源 `/dsh-rich-content/image?id=...` 地址返回，避免防盗链/过期导致裂图；客户端直链失败也会自动走代理。
+
+## Rich UI 模块（融合 `dsh-rich-ui-next`）
+
+- 模型可在回答中输出 `rich-ui` 围栏 JSON，渲染指标卡、图表（柱状/折线/面积/环形/散点等）、可排序筛选表格、手风琴、时间线、清单、标签页、局部计算器与表达式、右侧实体面板等；校验工具 `rich_ui_validate` 可在输出前检查 JSON 并给出路径诊断。
+- 上游 `dsh-rich-ui-next@1.5.4` 源码与许可完整保留在 `packages/rich-ui-next/`，并注册为全局插件 `dsh-teaching-preset/rich-ui`。
+- 上游提示词/参考资料位于 `packages/rich-ui-next/prompt-rich-ui/`。
+
+## 开发与自检
+
+```powershell
+npm run build   # 合并三份 client 到根 client.js
+npm test        # 语法、导出、清单、quiz 双模式源码检查、隔离 Host 测试
+npm pack --dry-run
+```
+
+## 发布流程（维护者）
+
+1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.3.0` 到 npm。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.3.0` 并推送 `main` 与 tag，创建 Release。
+4. 发布后核对 npm 页面与 GitHub Release 一致。

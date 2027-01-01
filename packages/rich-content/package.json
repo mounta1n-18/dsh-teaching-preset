@@ -1,0 +1,16 @@
+{
+  "name": "@dsh-teaching-preset/rich-content",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "富内容呈现框架：原生正文六档强调与无框表格、小号彩色药丸注释、知识卡片、自绘 SVG 与联网贴图。",
+  "license": "SEE LICENSE IN LICENSE",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.1 <0.4.2-0"
+  }
+}

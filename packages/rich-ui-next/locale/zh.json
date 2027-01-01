@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "富交互视图 (Rich UI Next)",
+    "description": "在 DeepSeek Harness 中实现 ChatGPT 式清晰分节排版与富交互增强：默认输出结论先行、分隔线分节、表格与 ✅ 验收清单；按需升级为 checklist/callout 报告、KPI 指标板、SVG/PNG 导出图表、实体详情栏、可排序筛选表格与本地计算器。"
+  }
+}

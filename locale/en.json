@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Study mode",
-    "description": "After installing, fully quit and restart DSH, then start a new session and choose Study mode. American-style teaching: intuition and structure before derivation, in-chat quizzes, knowledge cards/maps, subject workspace, and study timer."
+    "title": "Teaching & Rich Content",
+    "description": "After installing, fully quit and restart DSH, then start a new session and choose Study mode. American-style teaching preset with in-chat quizzes (teacher feedback by default, multi-image answers), knowledge cards/maps, subject workspace and study timer; merged with rich content blocks, image search and rich-ui declarative UI for all presets."
   }
 }

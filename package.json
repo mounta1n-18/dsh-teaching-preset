@@ -1,15 +1,18 @@
 {
-  "name": "@local/dsh-teaching-preset",
-  "version": "2.2.7",
-  "private": true,
+  "name": "dsh-teaching-preset",
+  "version": "0.3.0",
+  "private": false,
   "type": "module",
-  "description": "学习模式 2.2：安装后先完全退出并重启 DSH，再新建会话选择学习模式；美式风格教学、随堂表单、知识卡片/导图/图谱、学科目录与跨学科公告、保留底层工具并按需委派完整预设、可排除 AI 用时的学习计时器。",
+  "description": "DSH 教学与富内容一体插件：学习模式预设、学科目录与学习计时器，以及富内容围栏、图片搜索、原生富 UI 部件。",
   "license": "SEE LICENSE IN LICENSE",
   "icon": "./icon.svg",
   "exports": {
     ".": "./index.js",
     "./agent": "./agent.js",
     "./client": "./client.js",
+    "./rich-content": "./packages/rich-content/index.js",
+    "./rich-ui": "./packages/rich-ui-next/lib/host/index.js",
+    "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
@@ -18,12 +21,19 @@
     "agent.js",
     "client.js",
     "cordis.patch.yml",
-    "locale/*.json",
+    "packages/**",
+    "locale/en.json",
+    "locale/zh.json",
     "icon.svg",
     "README.md",
     "INSTALL.md",
-    "初次使用时必读.md"
+    "LICENSE"
   ],
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "prepack": "npm run build",
+    "test": "node scripts/verify-v030.mjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -32,6 +42,7 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-client-ui-chat",
         "@deepseek-ai/dsh-client-ui-primitives"
       ],
       "external": [
@@ -40,6 +51,14 @@
     }
   },
   "engines": {
-    "dsh": "^0.4.0-rc.2 || ^0.4.1-alpha.1"
+    "dsh": ">=0.4.0-rc.1 <0.4.2-0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mounta1n-18/dsh-teaching-preset.git"
+  },
+  "homepage": "https://github.com/mounta1n-18/dsh-teaching-preset#readme",
+  "bugs": {
+    "url": "https://github.com/mounta1n-18/dsh-teaching-preset/issues"
   }
 }

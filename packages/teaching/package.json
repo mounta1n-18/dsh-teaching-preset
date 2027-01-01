@@ -1,0 +1,15 @@
+{
+  "name": "@dsh-teaching-preset/teaching",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Teaching preset host/agent/client source package.",
+  "exports": {
+    ".": "./index.js",
+    "./agent": "./agent.js",
+    "./client": "./client.js"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-rc.1 <0.4.2-0"
+  }
+}
