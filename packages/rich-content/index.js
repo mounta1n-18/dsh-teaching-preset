@@ -255,7 +255,14 @@ function isPrivateAddress(addr) {
     const p = ip.split('.').map(Number)
     return p[0] === 0 || p[0] === 10 || p[0] === 127 || (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) || (p[0] === 100 && p[1] >= 64 && p[1] <= 127) || p[0] >= 224
   }
-  if (isIP(ip) === 6) return ip === '::1' || ip === '::' || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80') || ip.startsWith('::ffff:127.') || ip.startsWith('::ffff:10.') || ip.startsWith('::ffff:192.168.')
+  if (isIP(ip) === 6) {
+    const low = ip.toLowerCase()
+    if (low === '::1' || low === '::') return true
+    // IPv4-mapped literals are normalized by WHATWG URL to hex (e.g. ::ffff:7f00:1), so reject the whole mapped prefix.
+    if (low.startsWith('::ffff:')) return true
+    if (/^f[cd]/.test(low) || /^fe[89ab]/.test(low) || /^ff/.test(low)) return true
+    return false
+  }
   return false
 }
 async function assertPublicHttpUrl(raw) {

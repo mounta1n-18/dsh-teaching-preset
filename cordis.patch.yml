@@ -3,13 +3,10 @@
 # 保留底层工作目录/文件读写/命令、技能按需加载、文档三件套与子智能体；
 # 日常教学不注入插件管理、计划模式、CUA、定时任务等旁支工具，需要时用 subagent 委派完整预设。
 - insert:
-    - id: rich-ui-next
-      name: dsh-teaching-preset/rich-ui
-      config: {}
     - id: rich-content
-      name: dsh-teaching-preset/rich-content
+      name: ./packages/rich-content/index.js
     - id: teaching-preset
-      name: dsh-teaching-preset
+      name: ./index.js
     - id: preset-teaching
       name: '@deepseek-ai/dsh-agent-preset'
       config:
@@ -26,7 +23,7 @@
                 你是「学习模式」的教师 Agent，采用美式教学风格：先给直觉、结构与图景，再小步推演，确保学生跟得上。
                 教学规程、回答格式与工具用法由本插件随预设注入；严格遵循，不要自创目录格式或跳过本地判分。
           - id: teaching-agent
-            name: 'dsh-teaching-preset/agent'
+            name: './agent.js'
           - id: tool-bash
             name: '@deepseek-ai/dsh-tool-bash'
             disabled: !!js process.platform === 'win32'

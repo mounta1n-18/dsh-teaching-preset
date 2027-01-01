@@ -472,6 +472,7 @@ window.__ModuleLoader__.load({
         else if (parsed.sections || parsed.body || parsed.bullets) cards = [parsed];
       }
       if (!cards.length && !rootTitle) {
+        if (parsed !== null) return h(Empty, { text: '空的 knowledge 块' });
         const text = String(props.code || '');
         const m = /^\s*#\s+(.+)$/m.exec(text);
         rootTitle = m ? m[1] : '';
@@ -629,7 +630,10 @@ window.__ModuleLoader__.load({
         const md = /!\[[^\]]*\]\(((?:https?:\/\/|\/dsh-rich-content\/image\?)[^)\s]+)\)/.exec(String(props.code || ''));
         if (md) return { url: md[1] };
         const bare = /(https?:\/\/[^\s]+)/.exec(String(props.code || ''));
-        return bare ? { url: bare[1] } : null;
+        if (bare) return { url: bare[1] };
+        const proxy = String(props.code || '').trim();
+        if (/^\/dsh-rich-content\/image\?/.test(proxy)) return { url: proxy };
+        return null;
       }, [props.code]);
       if (!item) return h(ParseError, { message: 'img 块需要 JSON {url, alt, caption, source} 或图片 URL', code: props.code });
       return h(ImageFigure, { item });
@@ -757,6 +761,10 @@ window.__ModuleLoader__.load({
     try { window.__DSH_RICH_CONTENT__ = { version: '0.3.1', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
-    return { inject: ['slots'], apply, __test: { enhanceTableEmphasis } };
+    return { inject: ['slots'], apply, __test: {
+      enhanceTableEmphasis, markProse, prepareMathMarkdown, splitMathSegments, autoMathRuns,
+      safeParse, normalizeTable, parseItems, parseImageItem, isSameOriginImageProxy, proxyImageUrl,
+      sanitizeSvg, toneKey, pickTone, renderFence, TONE_NAMES, TONE_ALIASES, LANGS,
+    } };
   },
 });

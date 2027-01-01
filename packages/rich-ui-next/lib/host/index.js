@@ -1461,7 +1461,7 @@ function validateRichSpec(input, maxErrors = 8) {
   }
 }
 const name = "dsh-rich-ui-next";
-const inject = ["systemPrompt", "tools"];
+const inject = ["systemPrompt"];
 function releaseDisposable(handle) {
   try {
     if (typeof handle === "function") handle();
@@ -1754,13 +1754,15 @@ function apply(ctx, config) {
   let disposeTool;
   let hasTool = false;
   let disposePrompt;
+  let toolCtx = ctx;
   const syncTool = () => {
     const enableTool = readOption(config, "validateTool", true);
+    const owner = toolCtx;
     if (enableTool) {
-      if (hasTool || !ctx.tools?.register) return;
+      if (hasTool || !owner.tools?.register) return;
       try {
         tool = buildValidateTool();
-        disposeTool = ctx.tools.register(tool);
+        disposeTool = owner.tools.register(tool);
         hasTool = true;
       } catch (error) {
         tool = void 0;
@@ -1779,10 +1781,11 @@ function apply(ctx, config) {
   };
   const toolAvailable = (assembly) => {
     if (!hasTool || !tool) return false;
-    const lookup = ctx.tools?.get;
+    const owner = toolCtx;
+    const lookup = owner.tools?.get;
     if (typeof lookup !== "function") return true;
     try {
-      return lookup.call(ctx.tools, tool.name, assembly?.scope) !== void 0;
+      return lookup.call(owner.tools, tool.name, assembly?.scope) !== void 0;
     } catch {
       return true;
     }
@@ -1821,7 +1824,32 @@ function apply(ctx, config) {
     }
   };
   syncTool();
-  syncPrompt(true);
+  ctx.inject(["tools"], (scope) => {
+    toolCtx = scope;
+    scope.effect(() => {
+      syncTool();
+      return () => {
+        if (disposeTool || hasTool) {
+          const handle = disposeTool;
+          disposeTool = void 0;
+          tool = void 0;
+          hasTool = false;
+          releaseDisposable(handle);
+        }
+        if (toolCtx === scope) toolCtx = ctx;
+      };
+    }, "rich-ui: validate tool");
+  });
+  ctx.effect(() => {
+    syncPrompt(true);
+    return () => {
+      if (disposePrompt) {
+        const handle = disposePrompt;
+        disposePrompt = void 0;
+        releaseDisposable(handle);
+      }
+    };
+  }, "rich-ui: fence prompt");
   let disposeVolatile;
   if (typeof ctx.on === "function") {
     try {
@@ -1837,7 +1865,10 @@ function apply(ctx, config) {
   return () => {
     releaseDisposable(disposeVolatile);
     releaseDisposable(disposePrompt);
+    disposePrompt = void 0;
     releaseDisposable(disposeTool);
+    disposeTool = void 0;
+    hasTool = false;
   };
 }
 export {
