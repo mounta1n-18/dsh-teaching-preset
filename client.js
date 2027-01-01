@@ -30,13 +30,15 @@ window.__ModuleLoader__.load({
       ".tch-opt:hover:not(:disabled){background:var(--tch-fill);transform:translateX(3px);}",
       ".tch-opt:disabled{cursor:default;transform:none;}",
       ".tch-opt:disabled:hover{background:transparent;transform:none;}",
-      ".tch-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--tch-text3);flex:none;margin-top:0;display:grid;place-items:center;background:transparent;transition:transform .22s cubic-bezier(.34,1.56,.64,1),border-color .16s ease,border-width .16s ease,background .16s ease;}",
+      ".tch-dot{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--tch-text3);flex:none;margin-top:0;display:grid;place-items:center;background:transparent;transition:transform .22s cubic-bezier(.34,1.56,.64,1),border-color .16s ease,background .16s ease;}",
       ".tch-opt:hover:not(:disabled) .tch-dot{transform:scale(1.1);border-color:var(--tch-text2);}",
-      ".tch-opt.sel .tch-dot{border:5px solid var(--tch-text);background:var(--tch-bg);transform:scale(1.04);}",
-      ".tch-opt.ok .tch-dot{border:5px solid #1a9c6b;background:var(--tch-bg);}",
-      ".tch-opt.bad .tch-dot{border:5px solid #e5484d;background:var(--tch-bg);}",
-      ".tch-dot i{display:none;}",
-      ".tch-opt.multi .tch-dot{border-radius:6px;}",
+      ".tch-dot i{display:block;width:8px;height:8px;border-radius:50%;background:var(--tch-text);transform:scale(0);opacity:0;transition:transform .22s cubic-bezier(.34,1.56,.64,1),opacity .14s ease,background-color .16s ease;}",
+      ".tch-opt.sel .tch-dot{border-color:var(--tch-text);transform:scale(1.04);}",
+      ".tch-opt.sel .tch-dot i{transform:scale(1);opacity:1;background:var(--tch-text);}",
+      ".tch-opt.ok .tch-dot{border-color:#1a9c6b;}",
+      ".tch-opt.ok .tch-dot i{background:#1a9c6b;}",
+      ".tch-opt.bad .tch-dot{border-color:#e5484d;}",
+      ".tch-opt.bad .tch-dot i{background:#e5484d;}",
       ".tch-opt-label{flex:1;min-width:0;line-height:1.55;overflow-wrap:anywhere;}",
       ".tch-qtext{min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.5;}",
       ".tch-md{display:inline;}",
@@ -637,7 +639,7 @@ window.__ModuleLoader__.load({
                   else setAnswer(q, oi);
                 }
               },
-                h('span', { className: 'tch-dot' }, selected ? h('i') : null),
+                h('span', { className: 'tch-dot' }, h('i', null)),
                 h('span', { className: 'tch-opt-label' }, h('span', { style: { fontWeight: 650, marginRight: 6 } }, String.fromCharCode(65 + oi) + '.'), h(MathText, { text: opt }))
               );
             });
@@ -648,7 +650,7 @@ window.__ModuleLoader__.load({
                   type: 'button', disabled: submitted, className: 'tch-opt' + (customSelected ? ' sel' : ''),
                   onClick: () => { if (!submitted) setAnswer(q, { choice: customIdx, text: (value && typeof value === 'object' && value.text) || '' }); }
                 },
-                  h('span', { className: 'tch-dot' }, customSelected ? h('i') : null),
+                  h('span', { className: 'tch-dot' }, h('i', null)),
                   h('span', { className: 'tch-opt-label' }, h('span', { style: { fontWeight: 650, marginRight: 6 } }, String.fromCharCode(65 + customIdx) + '.'), h(MathText, { text: q.customLabel || '其他（自行填写）' }))
                 ),
                 customSelected ? h('input', {

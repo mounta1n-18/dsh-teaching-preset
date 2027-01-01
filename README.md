@@ -3,7 +3,7 @@
 DeepSeek Harness（DSH）的教学预设插件：美式风格教学流程、本地判分的随堂表单、知识卡片/导图/图谱/学习时间表/自绘 SVG，按学科维护的学习目录，以及图形化学习计时器（含专注模式成长树）。
 
 - 仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>；搭配的富内容插件：<https://github.com/mounta1n-18/dsh-rich-content>。
-- 当前版本：2.2.6（Host 已在官方 `latest` 发布 `0.4.0-rc.2` 与本机开发版 `0.4.1-alpha.1` 实跑验证；支持范围以 `package.json` 的 `engines.dsh` 为准）。
+- 当前版本：2.2.7（Host 已在官方 `latest` 发布 `0.4.0-rc.2` 与本机开发版 `0.4.1-alpha.1` 实跑验证；支持范围以 `package.json` 的 `engines.dsh` 为准）。
 - 零第三方 npm 依赖、无需构建：Host 与 Agent 半边是原生 ESM，Client 半边只使用 DSH 自带模块。
 - 可单独安装使用；与 `dsh-rich-content` 搭配时增加通用的原生强调/表格、彩色小药丸、hero/callout/knowledge、联网图廊等。两个插件互不 `import`，各自独立工作。
 
@@ -44,10 +44,12 @@ DeepSeek Harness（DSH）的教学预设插件：美式风格教学流程、本�
 | `teach_memory` | 读写单学科 `memory.md` |
 | `teach_notice` | 发布/列出/清理跨学科公告 |
 | `teach_timer_read` | 读取实时计时状态与学习历史（默认最近 24 小时） |
-| `teach_timer_control` | 排定自动开始、暂停/继续/重置/取消/查看计时；回答结束后自动开始 |
+| `teach_timer_control` | 排定自动开始、暂停/继续/重置/取消/查看计时；回答结束后自动开始。教学计时用 `studyMinutes` + `questionMinutes` 分别给出学习讲解与做题分钟数，后端相加为总倒计时 |
 | `teach_status` | 查看是否初始化、根目录、画像、学科数与计时器 |
 
 `teach_*` 工具、教学提示词、进度/计时状态注入都只在 `teaching` 预设作用域注册，其它预设的智能体不可见也不可调用。
+
+教学流程为「概念讲解 → 基础概念小测（2–4 题，全对才进入）→ 正式考试难度小考（覆盖该章节全部知识点，包含选择、填空与至少 1 道计算/解答/证明题，参考历年真题题型）→ 订正与变式复测」，小考全部通过后才把节点标记完成。时间表按简单章节 15–20 分钟、复杂章节 30–60 分钟规划学习时间；初测通常 3–8 分钟，正式难度小考通常 10–25 分钟。
 
 ### 工具边界与按需恢复（2.2.0）
 

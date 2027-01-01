@@ -543,7 +543,7 @@ function publicTimer(root, state, now, busy) {
     }
   }
   const pending = state.pendingAutoStart && state.pendingAutoStart.token ? state.pendingAutoStart : null;
-  return { mode: state.mode, status: state.status, targetMs: state.targetMs, baseElapsedMs: Math.max(0, Number(state.elapsedMs) || 0), elapsedMs, remainingMs, startedAt: state.startedAt, subjectId: state.subjectId || null, subjectName: state.subjectName || timerSubjectName(root, state.subjectId), excludeAgent: Boolean(state.excludeAgent), busyNow, activeBusyStart, busySpans, pendingStart: Boolean(pending), pendingToken: pending ? pending.token : null, pendingAt: pending ? (pending.at || null) : null, lastAutoStartToken: state.lastAutoStartToken || null, lastAutoStartAt: state.lastAutoStartAt || null, now };
+  return { mode: state.mode, status: state.status, targetMs: state.targetMs, baseElapsedMs: Math.max(0, Number(state.elapsedMs) || 0), elapsedMs, remainingMs, startedAt: state.startedAt, subjectId: state.subjectId || null, subjectName: state.subjectName || timerSubjectName(root, state.subjectId), excludeAgent: Boolean(state.excludeAgent), busyNow, activeBusyStart, busySpans, pendingStart: Boolean(pending), pendingToken: pending ? pending.token : null, pendingAt: pending ? (pending.at || null) : null, pendingBreakdown: pending && pending.breakdown ? pending.breakdown : null, lastAutoStartToken: state.lastAutoStartToken || null, lastAutoStartAt: state.lastAutoStartAt || null, now };
 }
 function timerMutation(root, body, getBusy, onBusyChange) {
   const now = Date.now();
@@ -634,7 +634,10 @@ function scheduleAutoStart(root, opts) {
   let token = now;
   if (state.lastAutoStartToken === token) token += 1;
   state.lastAutoStartAt = null;
-  state.pendingAutoStart = { token, at: now, agentId: o.agentId || null, minutes: Math.round(target / 6000) / 10 };
+  const breakdown = o.breakdown && typeof o.breakdown === 'object'
+    ? { studyMinutes: Number(o.breakdown.studyMinutes) || 0, questionMinutes: Number(o.breakdown.questionMinutes) || 0, totalMinutes: Number(o.breakdown.totalMinutes) || 0 }
+    : null;
+  state.pendingAutoStart = { token, at: now, agentId: o.agentId || null, minutes: Math.round(target / 6000) / 10, ...(breakdown ? { breakdown } : {}) };
   writeTimer(root, state);
   return state;
 }
@@ -736,9 +739,30 @@ function timerControlAction(args, exec) {
   const agentId = exec && exec.agent && exec.agent.id ? exec.agent.id : null;
   const now = Date.now();
   if (action === 'schedule_start' || action === 'start') {
-    const state = scheduleAutoStart(root, { minutes: a.minutes, seconds: a.seconds, targetMs: a.durationMs, subjectId: a.subjectId, excludeAgent: a.excludeAgent, agentId });
+    const hasStudy = Object.prototype.hasOwnProperty.call(a, 'studyMinutes') && a.studyMinutes !== undefined;
+    const hasQuestion = Object.prototype.hasOwnProperty.call(a, 'questionMinutes') && a.questionMinutes !== undefined;
+    let plan = null;
+    if (hasStudy || hasQuestion) {
+      if (!hasStudy || !hasQuestion) throw new Error('拆分学习与做题时间时，必须同时提供 studyMinutes 与 questionMinutes');
+      if (a.minutes !== undefined || a.seconds !== undefined || a.durationMs !== undefined) throw new Error('已提供 studyMinutes 与 questionMinutes 时，不要同时传 minutes/seconds/durationMs');
+      if (typeof a.studyMinutes !== 'number' || typeof a.questionMinutes !== 'number' || !Number.isFinite(a.studyMinutes) || !Number.isFinite(a.questionMinutes) || a.studyMinutes < 0 || a.questionMinutes < 0) {
+        throw new Error('studyMinutes 与 questionMinutes 必须是大于等于 0 的数字');
+      }
+      const totalMinutes = a.studyMinutes + a.questionMinutes;
+      if (!(totalMinutes > 0)) throw new Error('studyMinutes 与 questionMinutes 不能同时为 0');
+      plan = { studyMinutes: a.studyMinutes, questionMinutes: a.questionMinutes, totalMinutes };
+    }
+    const state = scheduleAutoStart(root, {
+      minutes: plan ? plan.totalMinutes : a.minutes,
+      seconds: plan ? undefined : a.seconds,
+      targetMs: plan ? undefined : a.durationMs,
+      subjectId: a.subjectId,
+      excludeAgent: a.excludeAgent,
+      agentId,
+      breakdown: plan,
+    });
     const t = publicTimer(root, state, Date.now(), getBusy(Date.now()));
-    return { ok: true, action: 'scheduled', scheduled: true, startsWhen: '本轮助手回答结束的那一瞬间', note: '计时尚未开始：先在回答中说明将开始多久的倒计时；本轮回答停止时系统会自动启动计时并播放启动动画。', timer: t, statusText: timerStatusText(root) };
+    return { ok: true, action: 'scheduled', scheduled: true, startsWhen: '本轮助手回答结束的那一瞬间', ...(plan ? { breakdown: plan } : {}), note: '计时尚未开始：先在回答中说明将开始多久的倒计时；本轮回答停止时系统会自动启动计时并播放启动动画。', timer: t, statusText: timerStatusText(root) };
   }
   if (action === 'pause') { timerMutation(root, { action: 'pause' }, getBusy, getBusySince); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
   if (action === 'resume') { timerMutation(root, { action: 'start' }, getBusy, getBusySince); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
@@ -780,14 +804,14 @@ const TOOL_DEFS = [
   },
   {
     name: 'teach_subjects',
-    description: '读读写一级目录的学科目录（subjects.json）与单科分钟级学习计划：list 查看全部学科与路径；add/update 维护学科信息，并可用 textbook{title,author,edition,publisher,year,tocUrl,cover,verified} 保存已核实教材（cover 为教材封面图 URL）、examPapers[{title,school,course,year,source,url,verified,notes}] 保存历年题/模拟卷参考来源（优先本校，其次外校）、timetable[{date,chapter,title,target,minutes,quizMinutes,advancedQuizMinutes,done}] 保存分钟级学习计划（minutes=该知识点学完预计分钟数，quizMinutes=初次小测倒计时分钟数，advancedQuizMinutes=进阶小考倒计时分钟数；更新整个 timetable 时必须保留已有时长字段）、totalChapters/completedChapters/currentChapter 保存章节进度（同步写入 memory.md 的结构化进度块）；focus 切换当前学科，让每轮系统进度提醒指向它；remove 移出目录但保留文件夹。',
+    description: '读读写一级目录的学科目录（subjects.json）与单科分钟级学习计划：list 查看全部学科与路径；add/update 维护学科信息，并可用 textbook{title,author,edition,publisher,year,tocUrl,cover,verified} 保存已核实教材（cover 为教材封面图 URL）、examPapers[{title,school,course,year,source,url,verified,notes}] 保存历年题/模拟卷参考来源（优先本校，其次外校）、timetable[{date,chapter,title,target,minutes,quizMinutes,advancedQuizMinutes,done}] 保存分钟级学习计划（minutes=该知识点学习/讲解分钟数，简单章节典型15–20、复杂章节30–60；quizMinutes=初次概念小测倒计时分钟数；advancedQuizMinutes=正式考试难度小考的倒计时分钟数；更新整个 timetable 时必须保留已有时长字段）、totalChapters/completedChapters/currentChapter 保存章节进度（同步写入 memory.md 的结构化进度块）；focus 切换当前学科，让每轮系统进度提醒指向它；remove 移出目录但保留文件夹。',
     parameters: { type: 'object', additionalProperties: false, properties: {
       action: { type: 'string', enum: ['list', 'add', 'update', 'remove', 'focus'] },
       id: { type: 'string' }, subjectId: { type: 'string', description: '学科 id 或名称（update/focus/remove 可用，等同 id）' }, name: { type: 'string' }, term: { type: 'string' },
       importance: { type: 'string' }, difficulty: { type: 'string' }, examDate: { type: 'string' }, notes: { type: 'string' },
       textbook: { type: 'object', description: '确切教材信息：title/author/edition/publisher/year/tocUrl/cover/verified（cover 为核实过的封面图 URL；核实到目录才把 verified 设 true）', properties: { title: { type: 'string' }, author: { type: 'string' }, edition: { type: 'string' }, publisher: { type: 'string' }, year: { type: 'string' }, tocUrl: { type: 'string' }, cover: { type: 'string' }, verified: { type: 'boolean' } } },
       examPapers: { type: 'array', description: '历年题/模拟卷参考来源列表；优先本校同课程，其次外校同类课程；只保存核实过来源的条目', items: { type: 'object', properties: { title: { type: 'string' }, school: { type: 'string' }, course: { type: 'string' }, year: { type: 'string' }, source: { type: 'string' }, url: { type: 'string' }, verified: { type: 'boolean' }, notes: { type: 'string' } } } },
-      timetable: { type: 'array', description: '分钟级学习计划：每个知识点一行，必须给出学习分钟数、初次小测倒计时分钟数、进阶小考倒计时分钟数；按考试日期排期并跨学科统筹', items: { type: 'object', properties: { date: { type: 'string' }, chapter: { type: 'string' }, title: { type: 'string' }, target: { type: 'string' }, minutes: { type: 'number', minimum: 1, maximum: 600, description: '预计学完这个知识点需要的分钟数' }, quizMinutes: { type: 'number', minimum: 1, maximum: 180, description: '初次小测的倒计时分钟数' }, advancedQuizMinutes: { type: 'number', minimum: 1, maximum: 180, description: '进阶小考的倒计时分钟数' }, done: { type: 'boolean' } } } },
+      timetable: { type: 'array', description: '分钟级学习计划：每个知识点一行，必须给出学习/讲解分钟数、初次概念小测倒计时分钟数、正式难度小考倒计时分钟数；按考试日期排期并跨学科统筹', items: { type: 'object', properties: { date: { type: 'string' }, chapter: { type: 'string' }, title: { type: 'string' }, target: { type: 'string' }, minutes: { type: 'number', minimum: 1, maximum: 600, description: '学习/讲解分钟数：简单章节典型 15–20 分钟，复杂章节典型 30–60 分钟' }, quizMinutes: { type: 'number', minimum: 1, maximum: 180, description: '初次概念小测的倒计时分钟数（通常 3–8 分钟）' }, advancedQuizMinutes: { type: 'number', minimum: 1, maximum: 180, description: '正式考试难度小考的倒计时分钟数（通常 10–25 分钟，按题量与难度调整）' }, done: { type: 'boolean' } } } },
       totalChapters: { type: 'number', description: '教材总章节数（或总学习节点数）' },
       completedChapters: { type: 'array', items: { type: 'string' }, description: '已完成的章节/节点列表' },
       currentChapter: { type: 'string', description: '当前应该学到的章节/节点（进度条当前位置）' }
@@ -827,11 +851,13 @@ const TOOL_DEFS = [
   },
   {
     name: 'teach_timer_control',
-    description: '控制学习计时器（仅学习模式可用）。schedule_start/start：为学生设定专注时长并开启倒计时——不会在工具调用瞬间开始，而是在本轮助手回答结束的瞬间自动启动（界面先播放滚轮排定动画，启动时再播放启动动画）；用 minutes 或 seconds 指定时长，可选 subjectId（来自 teach_subjects），excludeAgent 选择是否不计入 AI 工作用时。学习模式下应按时间表的 minutes/quizMinutes/advancedQuizMinutes 主动调用，不要等学生要求。pause 暂停；resume 继续；reset 重置并取消排定；cancel_start 仅取消等待中的自动开始；status 查看当前计时器状态。',
+    description: '控制学习计时器（仅学习模式可用）。schedule_start/start：为学生设定专注时长并开启倒计时——不会在工具调用瞬间开始，而是在本轮助手回答结束的瞬间自动启动（界面先播放滚轮排定动画，启动时再播放启动动画）。教学计时必须用 studyMinutes（学习/阅读讲解分钟数）与 questionMinutes（做题分钟数）分别给出，后端相加得到倒计时总时长；两者必须同时提供、各自≥0且不同时为0，且不要与 minutes/seconds 同用。初始化演示等旧用法仍可用 minutes 或 seconds。可选 subjectId（来自 teach_subjects），excludeAgent 选择是否不计入 AI 工作用时。学习模式下应按时间表的 minutes/quizMinutes/advancedQuizMinutes 主动调用，不要等学生要求。pause 暂停；resume 继续；reset 重置并取消排定；cancel_start 仅取消等待中的自动开始；status 查看当前计时器状态。',
     parameters: { type: 'object', additionalProperties: false, properties: {
       action: { type: 'string', enum: ['schedule_start', 'start', 'pause', 'resume', 'reset', 'cancel_start', 'status'], description: '操作类型；开启专注倒计时用 schedule_start 或 start' },
-      minutes: { type: 'number', description: '倒计时分钟数（可带小数，如 25 或 0.5）' },
-      seconds: { type: 'number', description: '额外的秒数' },
+      studyMinutes: { type: 'number', minimum: 0, description: '学习/阅读讲解分钟数；教学计时必须与 questionMinutes 同时提供，后端相加为总倒计时' },
+      questionMinutes: { type: 'number', minimum: 0, description: '做题/测验分钟数；教学计时必须与 studyMinutes 同时提供，后端相加为总倒计时' },
+      minutes: { type: 'number', description: '旧式总分钟数（仅兼容初始化演示；教学计时请改用 studyMinutes + questionMinutes）' },
+      seconds: { type: 'number', description: '旧式额外秒数（初始化演示等）' },
       subjectId: { type: 'string', description: '学科 id 或名称；省略则沿用当前学科' },
       excludeAgent: { type: 'boolean', description: '是否不计入 AI 思考工作用时' }
     }, required: ['action'] },
@@ -866,11 +892,11 @@ function makePrompt(cfg) {
     '',
     '## 教学规程',
     '1. 新学科：用 quiz 问学科、主观难度、考试时间、重要性，提醒学生可补充历年题；没有就检索本校同课程优先、外校同类其次，核实后写入 examPapers，找不到如实说明。用 web_search/web_fetch 以“书名+作者+版本+目录”核实教材与目录，找到可信版本并展示核实过的封面（存 textbook.cover）；未知信息不编造，必要时请学生提供。随后 teach_subjects add/update 保存 textbook、总章节与分钟级 timetable，再发章节勾选 quiz（sendToAgent:true）；无可靠目录不排课。',
-    '2. 时间表：每个节点写 date/chapter/title/target/minutes/quizMinutes/advancedQuizMinutes；常规模板为学习15–35分钟、初测3–8分钟、进阶8–15分钟，按难度/篇幅/重要性/考期调整，并给其它学科和休息留时间。若系统判定积压过多（≥2门有逾期或逾期≥4项），先把未完成项压缩到学习≤20、初测≤5、进阶≤10分钟且各≥2分钟（压缩20%–40%，优先保高重要性/临考学科），用 teach_subjects update 写回并用 timetable 展示原因。',
-    '3. 每轮按进度与时间表只推进一个小目标；完成后 teach_subjects update 更新 timetable 的 done 与 currentChapter，并用 teach_memory 记进展/卡点。同一知识点连续教学一般不超过5轮，学生主动追问或加练除外。',
-    '4. 讲解后立刻用 quiz 练1–2题；全对则追加进阶小考（≥5题，难度接近正式考试，本地判分），完成后提示进入下一节点；答错先指出错在哪一步，再用更小例子重讲。',
+    '2. 时间表：每个节点写 date/chapter/title/target/minutes/quizMinutes/advancedQuizMinutes；minutes 是该知识点的学习/讲解时间，简单章节典型 15–20 分钟，复杂章节典型 30–60 分钟；初次小测 quizMinutes 通常 3–8 分钟，正式难度小考 advancedQuizMinutes 通常 10–25 分钟（按题量、难度与重要性调整）。按难度/篇幅/重要性/考期调整，并给其它学科和休息留时间。若系统判定积压过多（≥2门有逾期或逾期≥4项），先把未完成项压缩到学习≤20、初测≤5、进阶≤10分钟且各≥2分钟（压缩20%–40%，优先保高重要性/临考学科），用 teach_subjects update 写回并用 timetable 展示原因。',
+    '3. 每轮按进度与时间表只推进一个小目标；完成后 teach_subjects update 更新 timetable 的 done 与 currentChapter，并用 teach_memory 记进展/卡点。同一知识点连续教学一般不超过5轮，学生主动追问或加练除外；但初测→小考→订正复测的强制闭环不受5轮限制，必须走完。',
+    '4. 强制闭环（不得跳过）：讲解概念后立刻发初次小测（2–4 道基础单选/判断题，确保了解概念，本地判分含解析）。只有初次小测全对才进入正式考试难度小考；若全对，下一轮你的唯一首要任务就是发小考，绝不能直接开下一节或只用口头总结带过。小考必须：①覆盖该章节/知识点的全部知识点（每个知识点至少1题）；②题型齐全，包含选择题、填空题，以及至少1道计算/解答/证明题（用 text 提供参考答案与分步解析，界面自评）；③题量与难度达到正式考试/历年真题水平，优先参考已保存的 examPapers 的题型与风格，不得只把初测题换数字、不得只考单一知识点；④quiz 本地判分并给出答案、解析、步骤、来源。学生小考全部通过（客观题全对、解答题对照参考答案自评通过）后才把该节点标 done；未通过先指出错因、订正并用同范围变式题复测，直到通过。任何情况下都不得省略小考或用“下次再考”跳过。',
     '5. 跨学科事项用 teach_notice；接手先 list（过期由工具清理）。所有学习数据只通过 teach_* 读写，不手改 subjects.json；对学生少讲技术文件、路径与后台细节。',
-    '6. 计时器（仅本预设可用）：无需初始化即可用。开始讲解/发小测/进阶小考时，在同一轮主动调用 teach_timer_control({action:"schedule_start", minutes:对应minutes/quizMinutes/advancedQuizMinutes, subjectId:当前学科})；它在回答结束后自动开始，调用后简短告知学生。teach_timer_read 可查实时状态与近24小时记录（每段开始时间、学科、时长）；teach_timer_control 也支持 pause/resume/reset/cancel_start/status。系统约每3轮附上计时状态，适合时提醒换科目、推进度或休息。'
+    '6. 计时器（仅本预设可用）：无需初始化即可用。开始讲解/发初测/发小考时，在同一轮主动调用 teach_timer_control({action:"schedule_start", studyMinutes:学习讲解分钟数, questionMinutes:做题分钟数, subjectId:当前学科})：必须分别给出 studyMinutes（学习/阅读讲解）与 questionMinutes（做题），后端相加得到总倒计时；不要把总分钟塞进 minutes。学习阶段通常 questionMinutes=0（若含随堂即时练习，则把练习计入 questionMinutes 并相应减少 studyMinutes）；初测/小考阶段按 quizMinutes/advancedQuizMinutes 的总时长拆分阅读解析与做题时间，两数之和等于该阶段计划分钟数。它在回答结束后自动开始，调用后简短告知学生。teach_timer_read 可查实时状态与近24小时记录（每段开始时间、学科、时长）；teach_timer_control 也支持 pause/resume/reset/cancel_start/status。系统约每3轮附上计时状态，适合时提醒换科目、推进度或休息。'
   ].join('\n');
   const tools = [
     '',

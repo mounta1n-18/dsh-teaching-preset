@@ -1,4 +1,4 @@
-# 安装说明（dsh-teaching-preset 2.2.6）
+# 安装说明（dsh-teaching-preset 2.2.7）
 
 ## 前置条件
 
