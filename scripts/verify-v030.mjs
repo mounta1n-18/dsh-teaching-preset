@@ -49,12 +49,13 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   assert(!clientNow.includes("getItem('dsh-teaching:timer-dock:v3')") && clientNow.includes("getItem('dsh-teaching:timer-dock:v4')") && clientNow.includes(": 'center'; } catch { return 'center'; }"), 'focus dock default must be center with fresh persistence key');
   assert(clientNow.includes('归零后继续计时（超时）') && clientNow.includes('tch-overtime-badge'), 'overtime UI missing');
   assert(!/wrongbook|WRONG_KEY|addWrong|加入错题|已收录错题本/.test(clientNow), 'wrongbook must be removed from teaching client');
-  assert(clientNow.includes('collapseButton') && clientNow.includes("'aria-expanded': collapsed"), 'quiz collapse control missing');
+  assert(clientNow.includes('const expandCardProps = collapsed ?') && clientNow.includes("'aria-expanded': 'false'") && clientNow.includes("role: 'button', tabIndex: 0") && clientNow.includes("e.key === 'Enter' || e.key === ' '") && clientNow.includes('collapseButton'), 'quiz collapsed card must expand by click/keyboard without an expand button');
+  assert(clientNow.includes('function amAutoMathText') && clientNow.includes('function amNormalizeEscapes') && !clientNow.includes('function autoMathRuns') && !clientNow.includes('CJK_SPLIT'), 'teaching client must use the shared bare-math helpers');
   assert(clientNow.includes('resetHostDrag') && clientNow.includes("new Event('dragend')") && clientNow.includes("e.stopPropagation(); resetHostDrag()"), 'quiz drop must reset the host drag overlay');
   const uiClientNow = fs.readFileSync(path.join(root, 'packages/rich-ui-next/lib/host/client.js'), 'utf8');
   assert(uiClientNow.includes('RuMarkdownText') && uiClientNow.includes('case"math"') && uiClientNow.includes('s.jsx(Re,{text:String(w.text'), 'rich-ui math rendering missing in table/text renderer');
   assert(clientNow.includes('quizAutoCollapseTurn') && clientNow.includes('QuizTurnTail') && clientNow.includes("'conversation.chat.turnTail'"), 'quiz auto-collapse on finished turns missing');
-  assert(clientNow.includes('data-tch-quiz-card') && clientNow.includes('const collapseFooter =') && /collapseFooter\r?\n\s*\)/.test(clientNow), 'collapse footer placement missing');
+  assert(clientNow.includes('data-tch-quiz-card') && clientNow.includes('const collapseFooter = collapsed ? null :') && clientNow.includes("onClick: toggleCollapsed }, '收起')") && !clientNow.includes('展开'), 'collapsed quiz card must not render an expand button');
   assert(clientNow.includes("const isTeaching = activePreset === 'teaching';") && clientNow.includes("const mustRelease = !isTeaching || vis === 'off';"), 'timer dock avoidance must be scoped to teaching preset');
   assert(clientNow.includes("const mustRelease = !isTeaching || vis === 'off';") && clientNow.includes('releaseShell(frameRef.current)') && clientNow.includes('const releaseShell = (frame) =>') && clientNow.includes("const activeSessionId = typeof useSessions === 'function'"), 'timer dock must release the last styled frame when the overlay is unmounted or the session changes');
   assert(clientNow.includes('if (!visible) return null;') && clientNow.includes('if (last) releaseShell(last);') && clientNow.includes('cancelShellRelease()'), 'invisible timer must release dock through the animated shell path');
@@ -118,7 +119,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   assert(admittedCalls.length === 1, 'text-only submit must not call attachment store');
   assert(delivered.length === 2 && delivered[1].content.length === 1 && delivered[1].content[0].type === 'text' && delivered[1].content[0].text.includes('作答：x(n)'), 'text-only answer not delivered');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.5.4', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.5.5', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -127,7 +128,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.5.4', 'package version');
+assert(pkg.version === '0.5.5', 'package version');
 // DSH 0.4.1+ resolves preset plugins relative to the profile directory when bundle
 // patches are merged. Every entry in the root patch must therefore be a stable
 // package export, never a ./ relative path.
@@ -149,7 +150,6 @@ const jsFiles = ['index.js', 'agent.js', 'client.js', 'packages/teaching/index.j
 for (const rel of jsFiles) run(node, ['--check', rel]);
 const teach = await import('../packages/teaching/index.js');
 assert(typeof teach.apply === 'function', 'teaching apply missing');
-assert(typeof teach.apply === 'function', 'teaching apply missing');
 const um1 = teach.makeUserMessage({ content: [{ type: 'text', text: '【表单作答】测试' }], source: { kind: 'teaching-form', form: 'notice', summary: '表单作答（后台静默）' } });
 const um2 = teach.makeUserMessage({ content: [{ type: 'text', text: 'x' }] });
 assert(um1.role === 'user' && um1.source.kind === 'teaching-form' && um1.content[0].text.includes('测试'), 'makeUserMessage shape');
@@ -161,7 +161,7 @@ const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.5.4', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.5.5', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');
@@ -196,20 +196,33 @@ assert(clientSrc.includes('tch-compose') && clientSrc.includes('AnswerComposer')
 assert(!clientSrc.includes('tch-drop-head') && !clientSrc.includes('tch-drop-add'), 'old dashed drop box should be removed from built bundle');
 assert(clientSrc.includes('补充作答：') && clientSrc.includes('请查看本条消息内嵌图片'), 'supplementary text/image answer markers missing from built bundle');
 assert(!/wrongbook|WRONG_KEY|addWrong|加入错题|已收录错题本/.test(clientSrc), 'wrongbook must be removed from built bundle');
-assert(clientSrc.includes('collapseButton') && clientSrc.includes('resetHostDrag') && clientSrc.includes("new Event('dragend')"), 'quiz collapse or host drag-reset missing from built bundle');
+assert(clientSrc.includes('expandCardProps') && clientSrc.includes("'aria-expanded': 'false'") && clientSrc.includes("const collapseFooter = collapsed ? null :") && clientSrc.includes('resetHostDrag') && clientSrc.includes("new Event('dragend')"), 'quiz collapse or host drag-reset missing from built bundle');
 assert(!clientSrc.includes("getItem('dsh-teaching:timer-dock:v3')") && clientSrc.includes("getItem('dsh-teaching:timer-dock:v4')"), 'built bundle must use fresh v4 dock preference');
 assert(clientSrc.includes('RuMarkdownText') && clientSrc.includes('case"math"') && clientSrc.includes('s.jsx(Re,{text:String(w.text'), 'built bundle missing rich-ui math rendering');
 assert(clientSrc.includes('amAutoMathText') && clientSrc.includes('exports.__test={amAutoMathText'), 'built bundle missing rich-ui auto-math helper');
+assert(!clientSrc.includes('function autoMathRuns') && !clientSrc.includes('CJK_SPLIT'), 'built bundle must drop the old teaching-only math parser');
 assert(clientSrc.includes('case"bold":return s.jsx("strong",{children:s.jsx(Re,{text:c.value,entities:r,onEntity:n})},a);'), 'built bundle missing recursion for math inside bold');
 assert(clientSrc.includes('quizAutoCollapseTurn') && clientSrc.includes('QuizTurnTail') && clientSrc.includes('conversation.chat.turnTail') && clientSrc.includes('data-tch-quiz-card'), 'built bundle missing quiz turn auto-collapse');
 assert(clientSrc.includes("const isTeaching = activePreset === 'teaching';") && clientSrc.includes("const mustRelease = !isTeaching || vis === 'off';"), 'built bundle missing teaching-scoped timer dock avoidance');
 assert(clientSrc.includes("const mustRelease = !isTeaching || vis === 'off';") && clientSrc.includes('releaseShell(frame)') && clientSrc.includes('cancelShellRelease()') && clientSrc.includes('data-tch-shell'), 'built bundle missing delayed timer dock release');
 assert(clientSrc.includes('contain:layout paint style') && !clientSrc.includes('backdrop-filter:blur(30px)'), 'built bundle must drop the full-screen focus blur');
 assert(fs.readFileSync(path.join(root, 'packages/rich-content/client.js'), 'utf8').includes('.ru-math:not(.ru-math-display) > div { display: inline;'), 'rich-content must inline rich-ui math wrappers');
+const promptNow = fs.readFileSync(path.join(root, 'packages/rich-ui-next/prompt-rich-ui/prompt.md'), 'utf8');
+assert(promptNow.includes('Math layout (textbook style)') && promptNow.includes('aligned/gathered'), 'rich-ui prompt must require textbook math layout');
+assert(fs.readFileSync(path.join(root, 'packages/rich-content/index.js'), 'utf8').includes('公式排版按教材') && fs.readFileSync(path.join(root, 'packages/teaching/index.js'), 'utf8').includes('公式按教材排版'), 'teaching prompts must require textbook math layout');
+const richContentNow = fs.readFileSync(path.join(root, 'packages/rich-content/client.js'), 'utf8');
+assert(richContentNow.includes('.ru-math-display { display: block; max-width: 100%; margin: 10px 0; overflow-x: auto; overflow-y: hidden; }') && richContentNow.includes('.ru-math-display .katex-display { margin: 0; }'), 'rich-content must give display math its own block space');
+const mathHelperOf = (s) => { const a = s.indexOf('const AM_GREEK ='); const b = s.indexOf('function MathText(props) {', a); return a >= 0 && b > a ? s.slice(a, b) : ''; };
+const teachingClientNow = fs.readFileSync(path.join(root, 'packages/teaching/client.js'), 'utf8');
+assert(mathHelperOf(richContentNow) && mathHelperOf(teachingClientNow) === mathHelperOf(richContentNow), 'teaching and rich-content bare-math helpers must stay identical');
+const richContentHostNow = fs.readFileSync(path.join(root, 'packages/rich-content/index.js'), 'utf8');
+assert(!richContentHostNow.includes('export async function searchImages'), 'unused searchImages export must be removed');
+const pkgNow = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+assert(['test-rich-content-client.mjs', 'test-rich-content-host.mjs', 'test-composed-host.mjs'].every((f) => pkgNow.scripts.test.includes(f)), 'npm test must run the previously orphaned rich-content and composed host tests');
 const readmeNow = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-assert(readmeNow.includes('### 0.5.4 修复') && !/### 0\.[0-4]\.\d+|### 0\.5\.[123]/.test(readmeNow) && !readmeNow.includes('v0.4.2`'), 'README must keep only the latest update section');
+assert(readmeNow.includes('### 0.5.5 修复') && !/### 0\.[0-4]\.\d+|### 0\.5\.[1234]/.test(readmeNow) && !readmeNow.includes('v0.4.2`'), 'README must keep only the latest update section');
 const changelogNow = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-assert(changelogNow.includes('## 0.5.4') && changelogNow.includes('## 0.5.3') && changelogNow.includes('## 0.5.2') && changelogNow.includes('## 0.5.1') && changelogNow.includes('## 0.5.0'), 'CHANGELOG must retain history and add 0.5.4');
+assert(changelogNow.includes('## 0.5.5') && changelogNow.includes('## 0.5.4') && changelogNow.includes('## 0.5.3') && changelogNow.includes('## 0.5.2') && changelogNow.includes('## 0.5.1') && changelogNow.includes('## 0.5.0'), 'CHANGELOG must retain history and add 0.5.5');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-teaching-verify-'));
 try {
   const env = { ...process.env, DSH_TEACHING_VERIFY_CHILD: '1', USERPROFILE: tmp, HOME: tmp, APPDATA: path.join(tmp, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(tmp, 'AppData', 'Local') };

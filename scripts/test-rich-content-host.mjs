@@ -33,7 +33,7 @@ function png(body) { return res(body || PNG, { headers: { 'content-type': 'image
 // ---------------- Host side ----------------
 await test('host constants and guide', () => {
   eq(rich.PLUGIN_NAME, 'dsh-teaching-preset/rich-content');
-eq(rich.PLUGIN_VERSION, '0.5.4');
+eq(rich.PLUGIN_VERSION, '0.5.5');
   eq(rich.FENCE_LANGS.join(','), 'pills,ptable,otable,hero,callout,knowledge,svg,img,gallery');
   for (const lang of rich.FENCE_LANGS) includes(rich.GUIDE, lang);
   includes(rich.GUIDE, 'web_image_search');
@@ -95,17 +95,6 @@ await test('searchCommons sort/limit/title and errors', async () => {
   eq(out[1].title, 'Third.jpg'); eq(out[1].url, 'https://upload.test/3.jpg'); eq(out[1].source, 'https://commons.test/3');
   await rejects(rich.searchCommons('x', 2, async () => res('x', { status: 500 })), /commons status 500/);
 });
-await test('searchImages Bing result, Commons fallback, both fail', async () => {
-  const bingHtml = '<a m="' + xmlAttr(JSON.stringify({ murl: 'https://img.test/z.jpg', t: 'Z' })) + '"></a>';
-  let commonCalls = 0;
-  let out = await rich.searchImages('q', 2, async (u) => String(u).includes('bing.com') ? res(bingHtml) : (commonCalls++, Response.json({ query: { pages: {} } })));
-  eq(out.engine, 'bing'); eq(out.images.length, 1); eq(commonCalls, 0);
-  const commons = { query: { pages: { a: { index: 1, title: 'File:Ok.png', imageinfo: [{ url: 'https://upload.test/ok.png' }] } } } };
-  out = await rich.searchImages('q', 2, async (u) => String(u).includes('bing.com') ? res('bad', { status: 500 }) : Response.json(commons));
-  eq(out.engine, 'wikimedia'); eq(out.images[0].url, 'https://upload.test/ok.png');
-  await rejects(rich.searchImages('q', 2, async (u) => String(u).includes('bing.com') ? res('x', { status: 500 }) : res('x', { status: 500 })), /没有结果.*bing: bing status 500.*commons: commons status 500/);
-});
-
 let cachedId = '';
 let cachedProxy = '';
 await test('SSRF validation blocks private hosts/schemes, allows public literal IP', async () => {
@@ -247,11 +236,6 @@ await test('apply: systemPrompt, tool definition/render/execute, routes and HTTP
 
 // ---------------- Live network (optional) ----------------
 if (process.env.RICH_LIVE === '1') {
-  await test('LIVE searchImages real Bing/Wikimedia', async () => {
-    const out = await rich.searchImages('Fast Fourier transform', 3);
-    assert(out.images.length >= 1, 'no live search results');
-    console.log('  live searchImages engine=' + out.engine + ' count=' + out.images.length + ' first=' + out.images[0].url.slice(0, 120));
-  });
   await test('LIVE searchDisplayableImages real verified/cached images', async () => {
     const out = await rich.searchDisplayableImages('Fast Fourier transform diagram', 2);
     assert(out.images.length >= 1, 'no displayable live images');

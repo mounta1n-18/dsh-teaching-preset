@@ -85,6 +85,7 @@ assert.ok(autoMath.includes('**$e^{-j\\omega(N-1)/2}$ 对所有项是同一个�
 assert.ok(autoMath.includes('$H(\\pi)=\\Sigma(-1)^{n}h(n)$'), 'naked Unicode math in plain text must be converted: ' + autoMath);
 assert.equal(ruTest.amAutoMathText('merge state_key 字段'), 'merge state_key 字段');
 assert.equal(ruTest.amAutoMathText('速度 v = d/t 很重要'), '速度 $v = d/t$ 很重要');
+assert.equal(ruTest.amMathTex('\\begin{aligned}a&=b\\\\Omega&=c\\end{aligned}'), '\\begin{aligned}a&=b\\\\Omega&=c\\end{aligned}');
 const richUiClientSource = fs.readFileSync(path.join(root, 'packages/rich-ui-next/lib/host/client.js'), 'utf8');
 for (const marker of ['RuMarkdownText', 'ru-th-label",children:s.jsx(Re,{text:String(N.label??"")})', 'ru-callout-title",children:s.jsx(Re,{text:String(p.title??"")})', 's.jsx(Re,{text:String(w.text??"")})']) assert.ok(richUiClientSource.includes(marker), 'rich-ui raw text must render through Markdown/math: ' + marker);
 for (const name of ['apply', 'inject', 'installDomRenderer', 'parseFence', 'parseFenceResult']) assert.ok(name in richUi, 'missing client export ' + name);

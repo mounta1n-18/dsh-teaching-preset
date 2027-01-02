@@ -96,6 +96,9 @@ window.__ModuleLoader__.load({
       ".tch-table td{padding:12px 16px;border-bottom:1px solid var(--tch-border2);vertical-align:top;line-height:1.6;}",
       ".tch-table tr:last-child td{border-bottom:0;}",
       ".tch-link{color:var(--tch-accent);text-decoration:none;border-bottom:1px dashed color-mix(in srgb,var(--tch-accent) 55%,transparent);word-break:break-all;}",
+      "[data-tch-quiz-card][data-collapsed=\"1\"]{cursor:pointer;transition:border-color .18s ease,background .18s ease;}",
+      "[data-tch-quiz-card][data-collapsed=\"1\"]:hover{border-color:var(--tch-accent);background:color-mix(in srgb,var(--tch-accent) 4%,var(--tch-bg));}",
+      "[data-tch-quiz-card][data-collapsed=\"1\"]:focus-visible{outline:2px solid var(--tch-accent);outline-offset:2px;}",
       ".tch-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;background:var(--tch-bg2);border:1px solid var(--tch-border2);padding:3px 7px;border-radius:8px;}",
       ".tch-timer{position:fixed;right:18px;top:86px;z-index:60;pointer-events:auto;font-family:inherit;color:var(--tch-text);}",
       ".tch-timer-card{width:318px;padding:16px 18px 18px;border-radius:22px;border:1px solid var(--tch-border);background:color-mix(in srgb,var(--tch-bg) 93%,transparent);box-shadow:0 18px 44px rgba(0,0,0,.14),0 2px 8px rgba(0,0,0,.05);animation:tch-bounce .36s cubic-bezier(.34,1.56,.64,1) both;backdrop-filter:blur(18px);overflow:hidden;}",
@@ -397,35 +400,124 @@ window.__ModuleLoader__.load({
       flush();
       return segs;
     }
-    const CJK_SPLIT = /([\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+)/;
-    const CJK_ONLY = /^[\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+$/;
-    function autoMathRuns(text) {
-      const out = [];
-      for (const part of String(text || '').split(CJK_SPLIT)) {
-        if (!part) continue;
-        if (CJK_ONLY.test(part)) { out.push(part); continue; }
-        const lead = (part.match(/^\s+/) || [''])[0];
-        const trail = (part.match(/\s+$/) || [''])[0];
-        const core = part.slice(lead.length, part.length - trail.length);
-        const signal = /\\[a-zA-Z]+/.test(core) || /\^\{|\^[A-Za-z0-9(]|_[A-Za-z0-9{]/.test(core) || (core.includes('=') && /[A-Za-z0-9|]/.test(core));
-        const protect = /https?:\/\/|`/.test(core);
-        if (core && !protect && core.length <= 800 && signal) {
-          if (lead) out.push(lead);
-          out.push({ math: core });
-          if (trail) out.push(trail);
-        } else out.push(part);
-      }
-      return out;
-    }
-    // 统一成 Markdown 数学语法：$...$ 行内、$$...$$ 独占一段；未写定界符的裸公式也兼容。
+const AM_GREEK = { 'α':'\\alpha', 'β':'\\beta', 'γ':'\\gamma', 'δ':'\\delta', 'ε':'\\varepsilon', 'ζ':'\\zeta', 'η':'\\eta', 'θ':'\\theta', 'ι':'\\iota', 'κ':'\\kappa', 'λ':'\\lambda', 'μ':'\\mu', 'ν':'\\nu', 'ξ':'\\xi', 'π':'\\pi', 'ρ':'\\rho', 'σ':'\\sigma', 'ς':'\\varsigma', 'τ':'\\tau', 'υ':'\\upsilon', 'φ':'\\varphi', 'χ':'\\chi', 'ψ':'\\psi', 'ω':'\\omega', 'Γ':'\\Gamma', 'Δ':'\\Delta', 'Θ':'\\Theta', 'Λ':'\\Lambda', 'Ξ':'\\Xi', 'Π':'\\Pi', 'Σ':'\\Sigma', 'Υ':'\\Upsilon', 'Φ':'\\Phi', 'Ψ':'\\Psi', 'Ω':'\\Omega', 'ϕ':'\\phi', 'ϵ':'\\epsilon' };
+const AM_SYMBOL = { '−':'-', '–':'-', '×':'\\times', '÷':'\\div', '·':'\\cdot', '⋅':'\\cdot', '±':'\\pm', '∓':'\\mp', '≤':'\\le', '≥':'\\ge', '≠':'\\ne', '≈':'\\approx', '≡':'\\equiv', '∼':'\\sim', '∝':'\\propto', '→':'\\to', '←':'\\leftarrow', '↔':'\\leftrightarrow', '⇒':'\\Rightarrow', '⇔':'\\Leftrightarrow', '∞':'\\infty', '∑':'\\sum', '∏':'\\prod', '∫':'\\int', '∂':'\\partial', '∇':'\\nabla', '√':'\\surd', '∈':'\\in', '∉':'\\notin', '⊂':'\\subset', '⊃':'\\supset', '⊆':'\\subseteq', '⊇':'\\supseteq', '∪':'\\cup', '∩':'\\cap', '∅':'\\emptyset', '∀':'\\forall', '∃':'\\exists', '∠':'\\angle', '⊥':'\\perp', '∥':'\\parallel', '⊕':'\\oplus', '⊗':'\\otimes', '∴':'\\therefore', '∵':'\\because', '°':'^{\\circ}', '′':"'", '″':"''", '…':'\\dots', '⋯':'\\cdots', 'ℝ':'\\mathbb{R}', 'ℂ':'\\mathbb{C}', 'ℕ':'\\mathbb{N}', 'ℤ':'\\mathbb{Z}', 'ℚ':'\\mathbb{Q}', 'ℓ':'\\ell', 'ℏ':'\\hbar', 'ℯ':'e', 'ℊ':'g', 'ℴ':'o' };
+const AM_SUP = { '⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁺':'+','⁻':'-','⁼':'=','⁽':'(','⁾':')','ⁿ':'n','ⁱ':'i','ᵀ':'T','ᵏ':'k','ˣ':'x','ʸ':'y','ᵃ':'a','ᵇ':'b','ᶜ':'c','ᵈ':'d','ᵉ':'e','ᶠ':'f','ᵍ':'g','ʰ':'h','ʲ':'j','ˡ':'l','ᵐ':'m','ᵒ':'o','ᵖ':'p','ʳ':'r','ˢ':'s','ᵗ':'t','ᵘ':'u','ᵛ':'v','ʷ':'w','ᶻ':'z' };
+const AM_SUB = { '₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9','₊':'+','₋':'-','₌':'=','₍':'(','₎':')','ₙ':'n','ᵢ':'i','ₖ':'k','ₓ':'x','ₐ':'a','ₑ':'e','ₒ':'o','ₕ':'h','ⱼ':'j','ₗ':'l','ₘ':'m','ₚ':'p','ᵣ':'r','ₛ':'s','ₜ':'t','ᵤ':'u','ᵥ':'v' };
+const AM_FUNCS = new Set(['cos','sin','tan','sec','csc','cot','arcsin','arccos','arctan','sinh','cosh','tanh','log','ln','lg','exp','lim','max','min','sup','inf','sinc','rect','sgn','sign','fft','ifft','fft2','abs','arg','det','mod','gcd','lcm']);
+const AM_STOP = new Set(['and','or','the','is','are','was','were','be','been','of','to','in','on','at','by','for','with','from','as','into','onto','than','then','that','this','these','those','it','its','we','you','they','he','she','i','can','could','may','might','will','would','shall','should','must','do','does','did','not','no','yes','but','if','else','when','where','while','which','who','what','how','why','so','such','via','use','used','using','see','let','get','set','has','have','had','also','only','just','all','any','each','both','more','most','some','many','much','very','here','there']);
+function amUnicodeToTex(input) {
+  const s = String(input == null ? '' : input); let out = ''; let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '\\') { out += ch; i++; if (i < s.length) { out += s[i]; i++; } continue; }
+    if (AM_SUP[ch] !== undefined) { let t = ''; while (i < s.length && AM_SUP[s[i]] !== undefined) { t += AM_SUP[s[i]]; i++; } out += '^{' + t + '}'; continue; }
+    if (AM_SUB[ch] !== undefined) { let t = ''; while (i < s.length && AM_SUB[s[i]] !== undefined) { t += AM_SUB[s[i]]; i++; } out += '_{' + t + '}'; continue; }
+    if (AM_GREEK[ch] !== undefined) { out += AM_GREEK[ch]; if (/[A-Za-z0-9]/.test(s[i + 1] || '')) out += ' '; i++; continue; }
+    if (AM_SYMBOL[ch] !== undefined) { const sym = AM_SYMBOL[ch]; out += sym; if (/\\[A-Za-z]+$/.test(sym) && /[A-Za-z0-9]/.test(s[i + 1] || '')) out += ' '; i++; continue; }
+    if (ch === '%' || ch === '#') { out += '\\' + ch; i++; continue; }
+    out += ch; i++;
+  }
+  return out;
+}
+// 模型偶尔把 TeX 命令多转义一层（`\\Omega` 而不是 `\Omega`），KaTeX 会把 `\\` 当换行。
+// 只把数学环境外紧贴多字母命令名的连续反斜杠收成一个；环境内的 `\\` 是换行，原样保留。
+function amNormalizeEscapes(input) {
+  const s = String(input == null ? '' : input); let out = '', last = 0, depth = 0, m;
+  const env = /\\(begin|end)\{[A-Za-z*]+\}/g;
+  while ((m = env.exec(s))) {
+    const chunk = s.slice(last, m.index);
+    out += (depth ? chunk : chunk.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\')) + m[0];
+    depth = m[1] === 'begin' ? depth + 1 : Math.max(0, depth - 1);
+    last = env.lastIndex;
+  }
+  const tail = s.slice(last);
+  return out + (depth ? tail : tail.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'));
+}
+const AM_OPNAMES = { arcsin:'\\arcsin', arccos:'\\arccos', arctan:'\\arctan', sinh:'\\sinh', cosh:'\\cosh', tanh:'\\tanh', sinc:'\\operatorname{sinc}', rect:'\\operatorname{rect}', sign:'\\operatorname{sign}', sin:'\\sin', cos:'\\cos', tan:'\\tan', sec:'\\sec', csc:'\\csc', cot:'\\cot', log:'\\log', ln:'\\ln', lg:'\\lg', exp:'\\exp', lim:'\\lim', max:'\\max', min:'\\min', sgn:'\\operatorname{sgn}' };
+function amMathTex(src) {
+  let t = amNormalizeEscapes(amUnicodeToTex(src));
+  t = t.replace(/>=/g, '\\ge ').replace(/<=/g, '\\le ').replace(/!=/g, '\\ne ').replace(/->/g, '\\to ').replace(/=>/g, '\\Rightarrow ');
+  t = t.replace(/(?<![A-Za-z\\])(arcsin|arccos|arctan|sinh|cosh|tanh|sinc|rect|sign|sin|cos|tan|sec|csc|cot|log|ln|lg|exp|lim|max|min|sgn)(?=[0-9A-Za-z(])/g, (m) => AM_OPNAMES[m] + ' ');
+  return t;
+}
+function amBalanced(s) {
+  let p = 0, b = 0, c = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]; if (ch === '\\') { i++; continue; }
+    if (ch === '(') p++; else if (ch === ')') p--;
+    else if (ch === '[') b++; else if (ch === ']') b--;
+    else if (ch === '{') c++; else if (ch === '}') c--;
+    if (p < 0 || b < 0 || c < 0) return false;
+  }
+  return p === 0 && b === 0 && c === 0;
+}
+function amAccept(core) {
+  if (!core || core.length > 600) return null;
+  if (/https?:\/\/|www\.|`/.test(core)) return null;
+  if (/^[A-Za-z]:[\\\/]/.test(core)) return null;
+  if (!amBalanced(core)) return null;
+  if (/[=+\-−*\/·×÷±∓^_<>\\,;:]$/.test(core)) return null;
+  if (/^[*\/×÷^_]/.test(core)) return null;
+  const visible = core.replace(/\\[A-Za-z]+/g, ' ');
+  const words = visible.match(/[A-Za-z]{2,}/g) || [];
+  let prose = 0;
+  for (const w of words) { const lw = w.toLowerCase(); if (AM_STOP.has(lw)) return null; if (!AM_FUNCS.has(lw)) prose++; }
+  if (prose >= 2) return null;
+  const hasRel = /[=<>≤≥≠≈≡→←↔⇒⇔∈∉⊂⊃⊆⊇∝]/.test(core);
+  const hasScript = /\^\{|_\{/.test(core);
+  const hasBareScript = /[\^_][A-Za-z0-9]/.test(core);
+  const hasCaret = /\^[A-Za-z0-9(]/.test(core);
+  const hasUniScript = /[\u2070-\u209F]/.test(core);
+  const hasGreek = /[\u0370-\u03FF]/.test(core);
+  const hasCmd = /\\[A-Za-z]{2,}/.test(core);
+  const hasOp = /[+\-−*\/·×÷±∓]/.test(core);
+  const hasCall = /[A-Za-z][A-Za-z0-9']*\s*\(/.test(core);
+  const hasFunc = /\b(?:cos|sin|tan|sec|csc|cot|arcsin|arccos|arctan|sinh|cosh|tanh|log|ln|lg|exp|lim|max|min|sup|inf|sinc|rect|sgn|sign|fft|ifft)\b/.test(core);
+  const signal = hasCmd || hasScript || hasCaret || hasUniScript || (hasBareScript && (hasRel || hasGreek || hasOp)) || (hasGreek && (hasRel || hasOp || hasCall || core.length <= 24)) || (hasFunc && hasOp) || (hasRel && (hasOp || hasCall || hasFunc || hasGreek || core.length <= 48));
+  if (!signal) return null;
+  return amMathTex(core);
+}
+const AM_RUN = /[A-Za-z0-9 \t+\-−=^_()[\]{}<>|.,:;!?~'%\\\/·×÷±∓≤≥≠≈≡→←↔⇒⇔∞∑∏∫∂∇√∈∉⊂⊃⊆⊇∪∩∅∀∃∠⊥∥⊕⊗∴∵°′″…\u0370-\u03FF\u2070-\u209F]+/g;
+const AM_PROTECT = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\.|[^$\n\\])+?)(?<!\\)\$|`[^`\n]+`|!?\[[^\]\n]*\]\([^)\s]+\)|\[\[[A-Za-z_][A-Za-z0-9_-]{0,63}\]\]/g;
+function amScanGap(gap) {
+  let out = ''; let last = 0; let m; AM_RUN.lastIndex = 0;
+  while ((m = AM_RUN.exec(gap))) {
+    let a = m.index; let b = a + m[0].length;
+    while (a < b && /[ \t]/.test(gap[a])) a++;
+    while (b > a && /[ \t.,;:!?]/.test(gap[b - 1])) b--;
+    while (a < b && /[,;:]/.test(gap[a])) a++;
+    const tex = amAccept(gap.slice(a, b));
+    if (tex) { out += gap.slice(last, a) + '$' + tex + '$'; last = b; }
+  }
+  return out + gap.slice(last);
+}
+function amAutoMathText(input) {
+  const text = String(input == null ? '' : input);
+  if (!text) return text;
+  let out = ''; let last = 0; let m; AM_PROTECT.lastIndex = 0;
+  while ((m = AM_PROTECT.exec(text))) {
+    if (m.index > last) out += amScanGap(text.slice(last, m.index));
+    let repl;
+    if (m[1] !== undefined) repl = '$$' + amMathTex(m[1]) + '$$';
+    else if (m[2] !== undefined) repl = '\\[' + amMathTex(m[2]) + '\\]';
+    else if (m[3] !== undefined) repl = '\\(' + amMathTex(m[3]) + '\\)';
+    else if (m[4] !== undefined) repl = '$' + amMathTex(m[4]) + '$';
+    else repl = m[0];
+    out += repl; last = m.index + m[0].length;
+    if (m[0].length === 0) AM_PROTECT.lastIndex++;
+  }
+  if (last < text.length) out += amScanGap(text.slice(last));
+  return out;
+}
     function prepareMathMarkdown(input) {
       const text = String(input == null ? '' : input);
       const segs = splitMathSegments(text);
-      const hasMath = segs.some((s) => s.type === 'math');
-      if (hasMath) {
-        return segs.map((s) => s.type === 'math' ? (s.display ? '\n$$\n' + s.value + '\n$$\n' : '$' + s.value + '$') : s.value).join('');
-      }
-      return autoMathRuns(text).map((r) => (r && typeof r === 'object' && r.math) ? '$' + r.math + '$' : r).join('');
+      return segs.map((s) => {
+        if (s.type !== 'math') return amAutoMathText(s.value);
+        const tex = amMathTex(s.value);
+        return s.display ? '\n$$\n' + tex + '\n$$\n' : '$' + tex + '$';
+      }).join('');
     }
     function MathText(props) {
       const raw = String(props.text == null ? '' : props.text);
@@ -797,8 +889,13 @@ window.__ModuleLoader__.load({
         return () => { quizAutoControllers.delete(controller); };
       }, [props.sessionId]);
       const toggleCollapsed = () => setCollapsed((v) => !v);
-      const collapseButton = h('button', { type: 'button', className: 'tch-btn ghost', style: { padding: '3px 11px', fontSize: 12, borderRadius: 999 }, 'aria-expanded': collapsed ? 'false' : 'true', onClick: toggleCollapsed }, collapsed ? '展开' : '收起');
-      const collapseFooter = h('div', { key: 'collapse', className: 'tch-quiz-collapse-bar', style: { display: 'flex', justifyContent: 'flex-end', marginTop: collapsed ? 10 : 14, paddingTop: collapsed ? 0 : 12, borderTop: collapsed ? 'none' : '1px solid var(--tch-border2)' } }, collapseButton);
+      const collapseButton = h('button', { type: 'button', className: 'tch-btn ghost', style: { padding: '3px 11px', fontSize: 12, borderRadius: 999 }, 'aria-expanded': 'true', onClick: toggleCollapsed }, '收起');
+      const collapseFooter = collapsed ? null : h('div', { key: 'collapse', className: 'tch-quiz-collapse-bar', style: { display: 'flex', justifyContent: 'flex-end', marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--tch-border2)' } }, collapseButton);
+      const expandCardProps = collapsed ? {
+        role: 'button', tabIndex: 0, 'aria-expanded': 'false', 'data-collapsed': '1',
+        onClick: (e) => { if (e.target && e.target.closest && e.target.closest('button,a,input,textarea,select')) return; setCollapsed(false); },
+        onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCollapsed(false); } }
+      } : { 'data-collapsed': '0' };
       // The host composer listens for drag events on document and keeps its own
       // depth counter. Stop those events at the quiz boundary and reset the host
       // overlay through its native window dragend listener when the drag enters
@@ -808,7 +905,7 @@ window.__ModuleLoader__.load({
       const hasFiles = (e) => Boolean(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
 
       if (!questions.length) {
-        if (!normalized.sendToAgent) return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1' },
+        if (!normalized.sendToAgent) return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1', ...expandCardProps },
           h('div', { className: 'tch-head' },
             h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
             h('div', { className: 'tch-row' }, h(Pill, { tone: 'gray' }, '0 题'))
@@ -816,7 +913,7 @@ window.__ModuleLoader__.load({
           collapsed ? null : h('div', { className: 'tch-muted' }, '表单里还没有题目（questions 为空）。'),
           collapseFooter
         );
-        return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1' },
+        return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1', ...expandCardProps },
           h('div', { className: 'tch-head' },
             h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
             h('div', { className: 'tch-row' },
@@ -834,7 +931,7 @@ window.__ModuleLoader__.load({
         );
       }
 
-      return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1' },
+      return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1', ...expandCardProps },
         h('div', { className: 'tch-head' },
           h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
           h('div', { className: 'tch-row' },
@@ -2432,6 +2529,10 @@ window.__ModuleLoader__.load({
       ".ru-math:not(.ru-math-display) { display: inline; }",
       ".ru-math:not(.ru-math-display) > div { display: inline; font: inherit; color: inherit; line-height: inherit; }",
       ".ru-math:not(.ru-math-display) > div > p { display: inline; margin: 0; }",
+      ".ru-math-display { display: block; max-width: 100%; margin: 10px 0; overflow-x: auto; overflow-y: hidden; }",
+      ".ru-math-display > div > :first-child { margin-top: 0 !important; }",
+      ".ru-math-display > div > :last-child { margin-bottom: 0 !important; }",
+      ".ru-math-display .katex-display { margin: 0; }",
       "",
       "/* 自绘 SVG：固定浅色画布，深色线条在亮/暗主题下都清晰 */",
       ".drc-svg-card { padding: 12px; border: 1px solid var(--drc-line); border-radius: var(--drc-radius); background: #ffffff; overflow: hidden; transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.24s ease, border-color 0.24s ease; }",
@@ -2538,31 +2639,6 @@ window.__ModuleLoader__.load({
       flush();
       return segs;
     }
-    const CJK_SPLIT = /([\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+)/;
-    const CJK_ONLY = /^[\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+$/;
-    function autoMathRuns(text) {
-      const out = [];
-      for (const part of String(text || '').split(CJK_SPLIT)) {
-        if (!part) continue;
-        if (CJK_ONLY.test(part)) { out.push(part); continue; }
-        const lead = (part.match(/^\s+/) || [''])[0];
-        const trail = (part.match(/\s+$/) || [''])[0];
-        const core = part.slice(lead.length, part.length - trail.length);
-        const signal = /\\[a-zA-Z]+/.test(core) || /\^\{|\^[A-Za-z0-9(]|_[A-Za-z0-9{]/.test(core) || (core.includes('=') && /[A-Za-z0-9|]/.test(core));
-        const protect = /https?:\/\/|`/.test(core);
-        if (core && !protect && core.length <= 800 && signal) {
-          if (lead) out.push(lead);
-          out.push({ math: core });
-          if (trail) out.push(trail);
-        } else out.push(part);
-      }
-      return out;
-    }
-    // 模型偶尔把 TeX 命令多转义一层（`\\Omega` 而不是 `\Omega`），KaTeX 会把 `\\` 当换行。
-    // 只把紧贴多字母命令名的连续反斜杠收成一个；`\\` 后跟空格、换行或单个字母（矩阵换行）不动。
-    function normalizeTexEscapes(input) {
-      return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\');
-    }
     // 裸公式兜底：模型偶尔在文本里直接写 Unicode 假 LaTeX（如 e^{jω}、ω=π、Σ_{n=0}^{N−1}）而没有 $...$。
     // 这里只包装“明显是公式”的连续片段，已有的 $...$/$$...$$/代码/链接原样保护；Unicode 符号转成 TeX。
 const AM_GREEK = { 'α':'\\alpha', 'β':'\\beta', 'γ':'\\gamma', 'δ':'\\delta', 'ε':'\\varepsilon', 'ζ':'\\zeta', 'η':'\\eta', 'θ':'\\theta', 'ι':'\\iota', 'κ':'\\kappa', 'λ':'\\lambda', 'μ':'\\mu', 'ν':'\\nu', 'ξ':'\\xi', 'π':'\\pi', 'ρ':'\\rho', 'σ':'\\sigma', 'ς':'\\varsigma', 'τ':'\\tau', 'υ':'\\upsilon', 'φ':'\\varphi', 'χ':'\\chi', 'ψ':'\\psi', 'ω':'\\omega', 'Γ':'\\Gamma', 'Δ':'\\Delta', 'Θ':'\\Theta', 'Λ':'\\Lambda', 'Ξ':'\\Xi', 'Π':'\\Pi', 'Σ':'\\Sigma', 'Υ':'\\Upsilon', 'Φ':'\\Phi', 'Ψ':'\\Psi', 'Ω':'\\Omega', 'ϕ':'\\phi', 'ϵ':'\\epsilon' };
@@ -2585,7 +2661,20 @@ function amUnicodeToTex(input) {
   }
   return out;
 }
-function amNormalizeEscapes(input) { return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'); }
+// 模型偶尔把 TeX 命令多转义一层（`\\Omega` 而不是 `\Omega`），KaTeX 会把 `\\` 当换行。
+// 只把数学环境外紧贴多字母命令名的连续反斜杠收成一个；环境内的 `\\` 是换行，原样保留。
+function amNormalizeEscapes(input) {
+  const s = String(input == null ? '' : input); let out = '', last = 0, depth = 0, m;
+  const env = /\\(begin|end)\{[A-Za-z*]+\}/g;
+  while ((m = env.exec(s))) {
+    const chunk = s.slice(last, m.index);
+    out += (depth ? chunk : chunk.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\')) + m[0];
+    depth = m[1] === 'begin' ? depth + 1 : Math.max(0, depth - 1);
+    last = env.lastIndex;
+  }
+  const tail = s.slice(last);
+  return out + (depth ? tail : tail.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'));
+}
 const AM_OPNAMES = { arcsin:'\\arcsin', arccos:'\\arccos', arctan:'\\arctan', sinh:'\\sinh', cosh:'\\cosh', tanh:'\\tanh', sinc:'\\operatorname{sinc}', rect:'\\operatorname{rect}', sign:'\\operatorname{sign}', sin:'\\sin', cos:'\\cos', tan:'\\tan', sec:'\\sec', csc:'\\csc', cot:'\\cot', log:'\\log', ln:'\\ln', lg:'\\lg', exp:'\\exp', lim:'\\lim', max:'\\max', min:'\\min', sgn:'\\operatorname{sgn}' };
 function amMathTex(src) {
   let t = amNormalizeEscapes(amUnicodeToTex(src));
@@ -3154,7 +3243,7 @@ function amAutoMathText(input) {
         if (host.getAttribute('data-drc-tex-repaired') === '1') continue;
         const tex = ann.textContent || '';
         if (!/\\{2,}[A-Za-z]{2,}/.test(tex)) continue;
-        const fixed = normalizeTexEscapes(tex);
+        const fixed = amNormalizeEscapes(tex);
         if (fixed === tex) continue;
         let fresh = null;
         try { fresh = renderRepairedTex(fixed, Boolean(displayWrap)); } catch (e) { fresh = null; }
@@ -3195,11 +3284,11 @@ function amAutoMathText(input) {
         Component.displayName = 'RichContentFence_' + lang;
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({ name: 'conversation.chat.markdown.fence', key: lang, id, order: 120 }, Component));
       }
-  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.4', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
+  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.5', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
     return { inject: ['slots'], apply, __test: {
-      enhanceTableEmphasis, markProse, prepareMathMarkdown, splitMathSegments, autoMathRuns, normalizeTexEscapes, repairEscapedTex, amAutoMathText, amUnicodeToTex, amMathTex,
+      enhanceTableEmphasis, markProse, prepareMathMarkdown, splitMathSegments, repairEscapedTex, amAutoMathText, amUnicodeToTex, amMathTex,
       safeParse, normalizeTable, parseItems, parseImageItem, isSameOriginImageProxy, proxyImageUrl,
       sanitizeSvg, toneKey, pickTone, renderFence, TONE_NAMES, TONE_ALIASES, LANGS,
     } };
@@ -3228,7 +3317,18 @@ function amUnicodeToTex(input) {
   }
   return out;
 }
-function amNormalizeEscapes(input) { return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'); }
+function amNormalizeEscapes(input) {
+  const s = String(input == null ? '' : input); let out = '', last = 0, depth = 0, m;
+  const env = /\\(begin|end)\{[A-Za-z*]+\}/g;
+  while ((m = env.exec(s))) {
+    const chunk = s.slice(last, m.index);
+    out += (depth ? chunk : chunk.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\')) + m[0];
+    depth = m[1] === 'begin' ? depth + 1 : Math.max(0, depth - 1);
+    last = env.lastIndex;
+  }
+  const tail = s.slice(last);
+  return out + (depth ? tail : tail.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'));
+}
 const AM_OPNAMES = { arcsin:'\\arcsin', arccos:'\\arccos', arctan:'\\arctan', sinh:'\\sinh', cosh:'\\cosh', tanh:'\\tanh', sinc:'\\operatorname{sinc}', rect:'\\operatorname{rect}', sign:'\\operatorname{sign}', sin:'\\sin', cos:'\\cos', tan:'\\tan', sec:'\\sec', csc:'\\csc', cot:'\\cot', log:'\\log', ln:'\\ln', lg:'\\lg', exp:'\\exp', lim:'\\lim', max:'\\max', min:'\\min', sgn:'\\operatorname{sgn}' };
 function amMathTex(src) {
   let t = amNormalizeEscapes(amUnicodeToTex(src));

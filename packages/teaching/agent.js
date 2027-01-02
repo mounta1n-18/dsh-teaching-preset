@@ -55,16 +55,12 @@ export function apply(ctx) {
     const step = Number(payload && payload.step);
     if (step !== 1 || !Number.isFinite(turn) || turn <= 0) return decision;
     const messages = Array.isArray(decision.messages) ? [...decision.messages] : [];
-    try {
-      if (!messages.some((m) => m && m.source && m.source.kind === 'teaching-progress')) {
-        const pm = progressNoticeMessage();
-        if (pm.content[0].text) messages.push(pm);
-      }
-    } catch {}
+    if (!messages.some((m) => m && m.source && m.source.kind === 'teaching-progress')) {
+      const pm = progressNoticeMessage();
+      if (pm.content[0].text) messages.push(pm);
+    }
     if (turn % 3 === 0) {
-      try {
-        if (!messages.some((m) => m && m.source && m.source.kind === 'teaching-timer')) messages.push(timerNoticeMessage());
-      } catch {}
+      if (!messages.some((m) => m && m.source && m.source.kind === 'teaching-timer')) messages.push(timerNoticeMessage());
     }
     return { ...decision, messages };
   }), 'teaching: progress every turn and timer status every 3 turns');

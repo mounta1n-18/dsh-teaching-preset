@@ -126,7 +126,7 @@ await test('module metadata, apply registers 9 fences/style/observer, cleanup', 
   }
   eq(styleTags.length, 1); eq(styleTags[0].id, 'dsh-rich-content-style'); includes(styleTags[0].textContent, '.drc-pill'); includes(styleTags[0].textContent, '.drc-prose');
   eq(moInstances.length, 1); assert(!moInstances[0].disconnected);
-eq(ctx.window.__DSH_RICH_CONTENT__.version, '0.5.4'); eq(ctx.window.__DSH_RICH_CONTENT__.fences.length, 9); eq(ctx.window.__DSH_RICH_CONTENT__.tones.length, 8);
+eq(ctx.window.__DSH_RICH_CONTENT__.version, '0.5.5'); eq(ctx.window.__DSH_RICH_CONTENT__.fences.length, 9); eq(ctx.window.__DSH_RICH_CONTENT__.tones.length, 8);
   for (const c of cleanups) if (typeof c === 'function') c();
   eq(styleTags.length, 0); assert(moInstances[0].disconnected, 'observer should disconnect on cleanup');
 });
@@ -181,9 +181,10 @@ await test('prepareMathMarkdown explicit and auto-detected math', () => {
   // explicit math present: plain non-math segments pass through untouched
   eq(T.prepareMathMarkdown('v=d/t 与 $F=ma$'), '$v=d/t$ 与 $F=ma$');
   // over-escaped TeX commands are normalised; genuine row breaks and spacing survive
-  eq(T.normalizeTexEscapes('|\\\\Omega|<\\\\Omega_s/2'), '|\\Omega|<\\Omega_s/2');
-  eq(T.normalizeTexEscapes('a \\\\ b'), 'a \\\\ b');
-  eq(T.normalizeTexEscapes('a \\\\ b \\\\\\\\frac{1}{2}'), 'a \\\\ b \\frac{1}{2}');
+  eq(T.amMathTex('|\\\\Omega|<\\\\Omega_s/2'), '|\\Omega|<\\Omega_s/2');
+  eq(T.amMathTex('a \\\\ b'), 'a \\\\ b');
+  eq(T.amMathTex('a \\\\ b \\\\\\\\frac{1}{2}'), 'a \\\\ b \\frac{1}{2}');
+  eq(T.amMathTex('\\begin{aligned}a&=b\\\\Omega&=c\\end{aligned}'), '\\begin{aligned}a&=b\\\\Omega&=c\\end{aligned}');
   eq(T.prepareMathMarkdown('$|\\\\Omega|<\\\\Omega_s/2$'), '$|\\Omega|<\\Omega_s/2$');
   // 真实失败片段：模型在 JSON 文本里写无定界符的 Unicode 假 LaTeX。
   s = T.prepareMathMarkdown('全篇只用 **H(e^{jω})=Σ_{n=0}^{N−1}h(n)e^{−jωn}** 配对');

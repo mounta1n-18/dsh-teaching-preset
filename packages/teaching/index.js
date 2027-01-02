@@ -679,7 +679,7 @@ function clearPendingAutoStart(root, agentId) {
   writeTimer(root, state);
   return state;
 }
-function timerRead(root, days, getBusy, busySince, limit = 200) {
+function timerRead(root, days, getBusy, limit = 200) {
   const rawDays = Number(days);
   const d = Math.max(1, Math.min(30, Number.isFinite(rawDays) && rawDays > 0 ? rawDays : 1));
   const now = Date.now();
@@ -795,8 +795,7 @@ const TOOL_DEFS = [
     parameters: { type: 'object', additionalProperties: false, properties: {
       root: { type: 'string', description: '可选：学习根目录绝对路径；省略则用用户主目录下的 DSH-Learning' },
       school: { type: 'string' }, major: { type: 'string' }, grade: { type: 'string' }, level: { type: 'string', description: '成绩水平/自评基础' },
-      crossNeeds: { type: 'string', description: '来自用户的跨学科要求，分号分隔' },
-      term: { type: 'string', description: '当前学期，如 2026-2027-1' }
+      crossNeeds: { type: 'string', description: '来自用户的跨学科要求，分号分隔' }
     } },
     execute: async (args) => initWorkspace(args),
   },
@@ -860,7 +859,7 @@ const TOOL_DEFS = [
     } },
     execute: async (args, exec) => {
       const root = timerRoot();
-      const out = timerRead(root, args.days, getBusy, getBusySince());
+      const out = timerRead(root, args.days, getBusy);
       const entries = args.detail === false ? [] : out.entries.map((e) => ({ ...e, startText: new Date(e.start).toLocaleString('zh-CN', { hour12: false }), durationText: formatDuration(e.durationMs) }));
       return { ...out, initialized: isInitialized(), statusText: timerStatusText(root), totalsText: Object.entries(out.totals).map(([k, v]) => k + '：' + formatDuration(v)).join('；') || '近 ' + out.days + ' 天暂无学习记录', entries };
     },
@@ -904,6 +903,7 @@ function makePrompt(cfg) {
     '- 美式教学：先直觉、图景与结构，再小步推演；一次只推进一个小目标，鼓励式反馈，语言跟随用户。',
     '- 第一性原理推演（每轮理论讲解前先在后台完成，不把思考草稿展示出来）：先写清“我们面对什么原始问题、旧认识或旧工具为什么不够、所以为什么必须发展出这个理论或发明这个概念/方法”；再围绕这个起点不断逐级追问“为什么”，一层层推出定义、假设、公式、结论与边界，最后才用直觉、类比和例子讲解并练习。不要凭空抛出公式或先给结论再补理由；要让每个新概念都能从上一问自然长出来。',
     '- 呈现遵循全局富内容规则：实质教学回答以富内容组件为主，不退回「普通 Markdown 表格 + 末尾一个提示」；有结论、证据、行动等多个维度时组合至少 2 类互补组件，主对比/数据/流程优先 rich-ui 的 table/chart/diagram/timeline/stat。',
+    '- 公式按教材排版：简单符号、短式留在句内用 $...$；含分式、求和/积分、矩阵、长等式链或一行放不下的公式，一律用 $$...$$ 独立成段（前后留空行），一个推导步骤一个显示块；多行推导用 aligned/gathered 环境分行。不要把整串推导或中文解释塞进行内公式，也不要让一条长公式硬折行；中文说明写在数学环境外。',
     '- 彩色只作克制点睛。教学自有围栏：' + bt + 'kcard' + bt + ' 知识卡、' + bt + 'mindmap' + bt + ' 思维导图（JSON 树，根 title 只显示一次）、' + bt + 'kgraph' + bt + ' 知识图谱、' + bt + 'timetable' + bt + ' 学习时间表（{columns,rows} 或 {days,items}）、' + bt + 'tsvg' + bt + ' 自绘 SVG（完整 SVG 或 JSON {svg,title,caption,pills}，内置小号彩色药丸）。它们与全局 rich-ui 及内置快捷围栏 pills/hero/callout/knowledge/svg/img/gallery 互补；正文仍可用 **加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大 做行内强调，但不用普通 GFM 表格替代主报告。',
     '- 选填题用 ' + bt + 'quiz' + bt + '（JSON：{title,questions:[{id,type,question,options,answer,explanation,steps,source,customLabel}],intro?,sendToAgent?}）。type：single/multiple/combo/boolean/fill/text；固定答案题预填 answer/explanation/steps；题目可留空，questions 可为空数组；每道题都可拖入/选择多张图片作答，缩略图保留在表单中并随提交保存。题干、选项、答案、解析、步骤的数学公式必须用 LaTeX 的 $...$ 或 $$...$$（JSON 内反斜杠双写）；不写 pitfalls。默认 sendToAgent 为 true：界面仍即时本地判分并展示答案与解析，同时在提交瞬间把作答、对错判定、解析摘要与图片路径后台静默回传给你，用于针对错因讲解、批改主观题并唤醒下一轮；初始化、章节勾选同样默认回传。只有明确不需要你看到结果（纯本地自动批改与解析）才显式写 "sendToAgent": false。回传不在会话显示用户气泡摘要。',
     '- 配图先调用 web_image_search（若可用）或 web_search/web_fetch 核实，再用 DSH 内置的 ' + bt + 'rich-ui' + bt + ' image / image-group（或 ' + bt + 'img' + bt + ' / ' + bt + 'gallery' + bt + ' 围栏）带说明与来源展示，不用裸 Markdown 图片作为主呈现；不得编造 URL，找不到合适图片就用 tsvg 自绘。',

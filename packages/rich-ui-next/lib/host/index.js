@@ -1620,7 +1620,18 @@ function amUnicodeToTex(input) {
   }
   return out;
 }
-function amNormalizeEscapes(input) { return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'); }
+function amNormalizeEscapes(input) {
+  const s = String(input == null ? '' : input); let out = '', last = 0, depth = 0, m;
+  const env = /\\(begin|end)\{[A-Za-z*]+\}/g;
+  while ((m = env.exec(s))) {
+    const chunk = s.slice(last, m.index);
+    out += (depth ? chunk : chunk.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\')) + m[0];
+    depth = m[1] === 'begin' ? depth + 1 : Math.max(0, depth - 1);
+    last = env.lastIndex;
+  }
+  const tail = s.slice(last);
+  return out + (depth ? tail : tail.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'));
+}
 const AM_OPNAMES = { arcsin:'\\arcsin', arccos:'\\arccos', arctan:'\\arctan', sinh:'\\sinh', cosh:'\\cosh', tanh:'\\tanh', sinc:'\\operatorname{sinc}', rect:'\\operatorname{rect}', sign:'\\operatorname{sign}', sin:'\\sin', cos:'\\cos', tan:'\\tan', sec:'\\sec', csc:'\\csc', cot:'\\cot', log:'\\log', ln:'\\ln', lg:'\\lg', exp:'\\exp', lim:'\\lim', max:'\\max', min:'\\min', sgn:'\\operatorname{sgn}' };
 function amMathTex(src) {
   let t = amNormalizeEscapes(amUnicodeToTex(src));

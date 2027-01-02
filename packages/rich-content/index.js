@@ -17,7 +17,7 @@ import { join } from 'node:path'
 export const inject = ['systemPrompt']
 
 export const PLUGIN_NAME = 'dsh-teaching-preset/rich-content'
-export const PLUGIN_VERSION = '0.5.4'
+export const PLUGIN_VERSION = '0.5.5'
 export const FENCE_LANGS = ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']
 
 export const GUIDE = [
@@ -35,6 +35,7 @@ export const GUIDE = [
   '- ```svg：直接写带 viewBox 的完整 SVG，或 JSON {"svg":"<svg …>","title":"…","caption":"…","pills":[{"text":"…","tone":"blue"}]}；浅底深字、明确色块，禁止 script/foreignObject/外链事件。用于示意图、坐标图、流程图。',
   '- ```img：{"url":"https://…","alt":"…","caption":"…","source":"https://…"}；```gallery：{"title":"…","images":[{"url":"…","caption":"…"}]}。只放真实 http(s) 图并注明来源。',
   '- LaTeX 硬规则：所有数学公式都必须用 $...$（行内）或 $$...$$（独立）包裹，正文、表格、卡片、callout、标题、加粗文字一律如此；严禁裸公式或 Unicode 假 LaTeX（例如没有 $ 的 e^{jω}、ω=π、Σ_{n=0}^{N−1}）。写进 JSON 字符串时 LaTeX 反斜杠要双写（JSON 源：`$e^{j\\\\omega n}$`）；希腊字母、Unicode 运算符可以直接放在 $...$ 内，渲染器会自动转成 TeX。',
+  '- 公式排版按教材：只有简单符号或短式留在句内用 $...$；含分式、求和/积分、矩阵、长等式链或一行放不下的公式，一律改成 $$...$$ 独立成段（前后留空行），一个推导步骤一个显示块；多行推导用 aligned/gathered 环境分行。不要把整串推导或中文解释塞进行内公式，也不要让一条长公式硬折行；中文说明写在数学环境外。',
   '配图：概念直观化、实物装置、地图、人物/历史图、流程示意等需要时，主动调用 web_image_search 取真实 URL，优先用 rich-ui 的 image / image-group 或 ```img/```gallery 带说明与来源展示；不要只贴一张裸 Markdown 图片，没有合适图片就改用 svg 自绘，不编造 URL。',
 ].join('\n')
 
@@ -197,7 +198,7 @@ export async function searchCommons(q, count = 6, fetchImpl = fetch) {
   const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=' + limit + '&gsrsearch=' + encodeURIComponent(q) + '&prop=imageinfo&iiprop=url&iiurlwidth=1200'
   const res = await fetchImpl(api, {
     signal: AbortSignal.timeout(12000),
-    headers: { 'user-agent': 'dsh-teaching-preset/0.5.4 (image search fallback)' },
+    headers: { 'user-agent': 'dsh-teaching-preset/0.5.5 (image search fallback)' },
   })
   if (!res.ok) throw new Error('commons status ' + res.status)
   const data = await res.json()
@@ -415,31 +416,6 @@ export async function searchDisplayableImages(q, count = 6, fetchImpl = fetch) {
   }
   if (!images.length) throw new Error('图片搜索没有可显示的图片（' + (errors.slice(-3).join('；') || '无匹配') + '），请换关键词或改用 web_search 找图')
   return { images, engine }
-}
-
-/** 先 Bing，无结果或出错时回退 Wikimedia Commons。 */
-export async function searchImages(q, count = 6, fetchImpl = fetch) {
-  const limit = normalizeCount(count, 12)
-  let images = []
-  const errors = []
-  try {
-    images = await searchBing(q, limit, fetchImpl)
-  } catch (e) {
-    errors.push('bing: ' + (e && e.message ? e.message : e))
-  }
-  let engine = images.length ? 'bing' : ''
-  if (!images.length) {
-    try {
-      images = await searchCommons(q, limit, fetchImpl)
-      if (images.length) engine = 'wikimedia'
-    } catch (e) {
-      errors.push('commons: ' + (e && e.message ? e.message : e))
-    }
-  }
-  if (!images.length) {
-    throw new Error('图片搜索没有结果（' + (errors.join('；') || '无匹配') + '），请换关键词或改用 web_search 找图')
-  }
-  return { images: images.slice(0, limit), engine }
 }
 
 export function apply(ctx) {

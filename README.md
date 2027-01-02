@@ -2,16 +2,16 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.5.4**
+- 当前版本：**0.5.5**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
 
-### 0.5.4 修复
-- 富 UI / 富内容文本里没加 `$...$` 的裸公式（用 Unicode 希腊字母、上下标和运算符拼出的 `H(e^{jω})=Σ…` 等）会自动识别并转成 TeX 后按行内公式渲染，不再原样露出；已包裹的公式、行内代码、链接与英文正文不受影响。
-- `rich-ui` 加粗文本内部的公式改为递归解析，加粗段落里的公式也能正常渲染。
-- `rich_ui_validate` 会拒绝显示文本里的裸公式并提示规范写法；模型提示词加入 LaTeX 硬规则，示例文档的公式全部改为 `$...$` 定界写法。
+### 0.5.5 修复
+- 公式按教材排版：短式保持行内，含分式、求和/积分、矩阵或等式链的公式用独立 `$$...$$` 显示块（前后空行，多行推导用 `aligned`/`gathered`）；行间公式获得独立块外边距与横向滚动空间。
+- 历史随堂表单折叠后不再显示「展开」按钮：点击折叠卡片本身即可展开，聚焦后按 Enter/空格也可展开；「收起」按钮仍保留在展开状态的卡片底部。
+- 清理富内容客户端里不再调用的旧数学解析函数，两套转义归一化合并为一份，并保留 `aligned`/`gathered` 等数学环境内的 `\\` 换行。
 
 ## 安装与升级
 
@@ -23,7 +23,7 @@ DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`
 
 ## 一级目录与三个二级模块
 
-`dsh-teaching-preset` 是唯一对外包；内部代码与包体完全拆开，三者互不 `import`，由根 `cordis.patch.yml` 分别装载：
+`dsh-teaching-preset` 是唯一对外包；内部代码与包体完全拆开，`packages/rich-content/` 与 `packages/teaching/` 由根 `cordis.patch.yml` 分别装载，`packages/rich-ui-next/` 的宿主入口与教学宿主则由根 `index.js` 导入并一起 `apply`（富 UI 宿主加载失败不影响教学功能）：
 
 | 二级目录 | 内部名 | 职责 | 能否独立工作 |
 | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`
 
 ### 随堂表单 `quiz`（两种模式 + 多图作答）
 
-支持 `single` / `multiple` / `combo`（末项可自填）/ `boolean` / `fill` / `text` 题型；固定答案题预填 `answer`、`explanation`、`steps`、`source`，界面即时本地判分并展示解析；错题只做即时数量提示，不写入错题本。多题表单可一键收起/展开。题目可以留空，`questions` 可以为空数组并直接提交。
+支持 `single` / `multiple` / `combo`（末项可自填）/ `boolean` / `fill` / `text` 题型；固定答案题预填 `answer`、`explanation`、`steps`、`source`，界面即时本地判分并展示解析；错题只做即时数量提示，不写入错题本。多题表单可一键收起；折叠后点击卡片本身即可展开。题目可以留空，`questions` 可以为空数组并直接提交。
 
 **每道题都可以拖入或点击选择多张图片作答**（最多 12 张/表单，客户端逐题最多 8 张；支持 PNG/JPEG/WebP/GIF/BMP，单张原图上限 8MB，大图自动压缩）。拖入后立即显示缩略图网格，可逐张移除；提交时按题上传到本机，老师模型会在回传文本中收到每张图的保存路径，可直接读取批改。
 
@@ -100,6 +100,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.4` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.4` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.5` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.5` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。

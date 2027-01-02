@@ -146,6 +146,10 @@ window.__ModuleLoader__.load({
       ".ru-math:not(.ru-math-display) { display: inline; }",
       ".ru-math:not(.ru-math-display) > div { display: inline; font: inherit; color: inherit; line-height: inherit; }",
       ".ru-math:not(.ru-math-display) > div > p { display: inline; margin: 0; }",
+      ".ru-math-display { display: block; max-width: 100%; margin: 10px 0; overflow-x: auto; overflow-y: hidden; }",
+      ".ru-math-display > div > :first-child { margin-top: 0 !important; }",
+      ".ru-math-display > div > :last-child { margin-bottom: 0 !important; }",
+      ".ru-math-display .katex-display { margin: 0; }",
       "",
       "/* 自绘 SVG：固定浅色画布，深色线条在亮/暗主题下都清晰 */",
       ".drc-svg-card { padding: 12px; border: 1px solid var(--drc-line); border-radius: var(--drc-radius); background: #ffffff; overflow: hidden; transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.24s ease, border-color 0.24s ease; }",
@@ -252,31 +256,6 @@ window.__ModuleLoader__.load({
       flush();
       return segs;
     }
-    const CJK_SPLIT = /([\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+)/;
-    const CJK_ONLY = /^[\u2E80-\u9FFF\uF900-\uFAFF\u3000-\u303F\uFF00-\uFFEF]+$/;
-    function autoMathRuns(text) {
-      const out = [];
-      for (const part of String(text || '').split(CJK_SPLIT)) {
-        if (!part) continue;
-        if (CJK_ONLY.test(part)) { out.push(part); continue; }
-        const lead = (part.match(/^\s+/) || [''])[0];
-        const trail = (part.match(/\s+$/) || [''])[0];
-        const core = part.slice(lead.length, part.length - trail.length);
-        const signal = /\\[a-zA-Z]+/.test(core) || /\^\{|\^[A-Za-z0-9(]|_[A-Za-z0-9{]/.test(core) || (core.includes('=') && /[A-Za-z0-9|]/.test(core));
-        const protect = /https?:\/\/|`/.test(core);
-        if (core && !protect && core.length <= 800 && signal) {
-          if (lead) out.push(lead);
-          out.push({ math: core });
-          if (trail) out.push(trail);
-        } else out.push(part);
-      }
-      return out;
-    }
-    // 模型偶尔把 TeX 命令多转义一层（`\\Omega` 而不是 `\Omega`），KaTeX 会把 `\\` 当换行。
-    // 只把紧贴多字母命令名的连续反斜杠收成一个；`\\` 后跟空格、换行或单个字母（矩阵换行）不动。
-    function normalizeTexEscapes(input) {
-      return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\');
-    }
     // 裸公式兜底：模型偶尔在文本里直接写 Unicode 假 LaTeX（如 e^{jω}、ω=π、Σ_{n=0}^{N−1}）而没有 $...$。
     // 这里只包装“明显是公式”的连续片段，已有的 $...$/$$...$$/代码/链接原样保护；Unicode 符号转成 TeX。
 const AM_GREEK = { 'α':'\\alpha', 'β':'\\beta', 'γ':'\\gamma', 'δ':'\\delta', 'ε':'\\varepsilon', 'ζ':'\\zeta', 'η':'\\eta', 'θ':'\\theta', 'ι':'\\iota', 'κ':'\\kappa', 'λ':'\\lambda', 'μ':'\\mu', 'ν':'\\nu', 'ξ':'\\xi', 'π':'\\pi', 'ρ':'\\rho', 'σ':'\\sigma', 'ς':'\\varsigma', 'τ':'\\tau', 'υ':'\\upsilon', 'φ':'\\varphi', 'χ':'\\chi', 'ψ':'\\psi', 'ω':'\\omega', 'Γ':'\\Gamma', 'Δ':'\\Delta', 'Θ':'\\Theta', 'Λ':'\\Lambda', 'Ξ':'\\Xi', 'Π':'\\Pi', 'Σ':'\\Sigma', 'Υ':'\\Upsilon', 'Φ':'\\Phi', 'Ψ':'\\Psi', 'Ω':'\\Omega', 'ϕ':'\\phi', 'ϵ':'\\epsilon' };
@@ -299,7 +278,20 @@ function amUnicodeToTex(input) {
   }
   return out;
 }
-function amNormalizeEscapes(input) { return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'); }
+// 模型偶尔把 TeX 命令多转义一层（`\\Omega` 而不是 `\Omega`），KaTeX 会把 `\\` 当换行。
+// 只把数学环境外紧贴多字母命令名的连续反斜杠收成一个；环境内的 `\\` 是换行，原样保留。
+function amNormalizeEscapes(input) {
+  const s = String(input == null ? '' : input); let out = '', last = 0, depth = 0, m;
+  const env = /\\(begin|end)\{[A-Za-z*]+\}/g;
+  while ((m = env.exec(s))) {
+    const chunk = s.slice(last, m.index);
+    out += (depth ? chunk : chunk.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\')) + m[0];
+    depth = m[1] === 'begin' ? depth + 1 : Math.max(0, depth - 1);
+    last = env.lastIndex;
+  }
+  const tail = s.slice(last);
+  return out + (depth ? tail : tail.replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'));
+}
 const AM_OPNAMES = { arcsin:'\\arcsin', arccos:'\\arccos', arctan:'\\arctan', sinh:'\\sinh', cosh:'\\cosh', tanh:'\\tanh', sinc:'\\operatorname{sinc}', rect:'\\operatorname{rect}', sign:'\\operatorname{sign}', sin:'\\sin', cos:'\\cos', tan:'\\tan', sec:'\\sec', csc:'\\csc', cot:'\\cot', log:'\\log', ln:'\\ln', lg:'\\lg', exp:'\\exp', lim:'\\lim', max:'\\max', min:'\\min', sgn:'\\operatorname{sgn}' };
 function amMathTex(src) {
   let t = amNormalizeEscapes(amUnicodeToTex(src));
@@ -868,7 +860,7 @@ function amAutoMathText(input) {
         if (host.getAttribute('data-drc-tex-repaired') === '1') continue;
         const tex = ann.textContent || '';
         if (!/\\{2,}[A-Za-z]{2,}/.test(tex)) continue;
-        const fixed = normalizeTexEscapes(tex);
+        const fixed = amNormalizeEscapes(tex);
         if (fixed === tex) continue;
         let fresh = null;
         try { fresh = renderRepairedTex(fixed, Boolean(displayWrap)); } catch (e) { fresh = null; }
@@ -909,11 +901,11 @@ function amAutoMathText(input) {
         Component.displayName = 'RichContentFence_' + lang;
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({ name: 'conversation.chat.markdown.fence', key: lang, id, order: 120 }, Component));
       }
-  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.4', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
+  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.5', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
     return { inject: ['slots'], apply, __test: {
-      enhanceTableEmphasis, markProse, prepareMathMarkdown, splitMathSegments, autoMathRuns, normalizeTexEscapes, repairEscapedTex, amAutoMathText, amUnicodeToTex, amMathTex,
+      enhanceTableEmphasis, markProse, prepareMathMarkdown, splitMathSegments, repairEscapedTex, amAutoMathText, amUnicodeToTex, amMathTex,
       safeParse, normalizeTable, parseItems, parseImageItem, isSameOriginImageProxy, proxyImageUrl,
       sanitizeSvg, toneKey, pickTone, renderFence, TONE_NAMES, TONE_ALIASES, LANGS,
     } };
