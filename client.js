@@ -145,6 +145,11 @@ window.__ModuleLoader__.load({
       "@keyframes tch-slide{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}",
       "@keyframes tch-fab-in{0%{opacity:0;transform:translateY(-8px) scale(.8);}70%{opacity:1;transform:translateY(2px) scale(1.06);}100%{opacity:1;transform:none;}}",
       ".tch-timer{user-select:none;}",
+      ".tch-overtime-badge{align-items:center;gap:7px;padding:6px 11px;border-radius:999px;border:1px solid color-mix(in srgb,#d97706 34%,var(--tch-border));background:color-mix(in srgb,#f59e0b 12%,var(--tch-bg));color:#b45309;font-family:inherit;font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 8px 22px -16px rgba(0,0,0,.32);backdrop-filter:blur(12px);}",
+      ".tch-overtime-digits{font-size:15px;font-weight:800;letter-spacing:-.01em;}",
+      ".tch-overtime-corner{position:absolute;top:calc(100% + 8px);right:0;z-index:2;pointer-events:none;animation:tch-fab-in .34s cubic-bezier(.34,1.56,.64,1) both;}",
+      ".tch-overtime-focus{position:absolute;left:16px;top:calc(var(--dsh-windows-titlebar-height,0px) + 54px);z-index:7;}",
+      "body[data-ds-dark-theme] .tch-overtime-badge{color:#fbbf24;}",
       ".tch-timer-fab{touch-action:none;cursor:grab;}",
       ".tch-timer-fab:active{cursor:grabbing;}",
       ".tch-timer-head{cursor:grab;touch-action:none;user-select:none;}",
@@ -1106,14 +1111,14 @@ window.__ModuleLoader__.load({
         // 运行中只认启动锚点；旧版宿主不返回 baseElapsedMs 时，轮询里的 elapsedMs 会变，
         // 不能让它参与 key，否则每 750ms 都会重新对齐服务端而抖动。
         const baseKey = running ? (timer.baseElapsedMs != null ? baseOf(timer) : 'est') : baseOf(timer);
-        return [timer.status || '', timer.mode || '', timer.startedAt || '', baseKey, num(timer.targetMs, 0), timer.excludeAgent ? '1' : '0', running ? busySig(timer) : ''].join('|');
+        return [timer.status || '', timer.mode || '', timer.startedAt || '', baseKey, num(timer.targetMs, 0), timer.excludeAgent ? '1' : '0', timer.overtime ? '1' : '0', running ? busySig(timer) : ''].join('|');
       }
       function anchorFor(timer, perf) {
         if (!timer) return null;
         const base = baseOf(timer);
         const running = timer.status === 'running' && Boolean(timer.startedAt);
         const serverElapsed = Math.max(base, num(timer.elapsedMs, base));
-        return { key: keyOf(timer), status: timer.status, mode: timer.mode, running, targetMs: Math.max(0, num(timer.targetMs, 0)), perf: num(perf, nowPerf()), elapsedMs: running ? serverElapsed : base, excludeAgent: Boolean(timer.excludeAgent), busyNow: Boolean(timer.busyNow) };
+        return { key: keyOf(timer), status: timer.status, mode: timer.mode, running, targetMs: Math.max(0, num(timer.targetMs, 0)), perf: num(perf, nowPerf()), elapsedMs: running ? serverElapsed : base, excludeAgent: Boolean(timer.excludeAgent), overtime: Boolean(timer.overtime), busyNow: Boolean(timer.busyNow) };
       }
       function sync(prev, timer, perf) {
         if (!timer) return null;
@@ -1129,12 +1134,13 @@ window.__ModuleLoader__.load({
       }
       function remainingAt(anchor, elapsed) { return anchor && anchor.mode === 'countdown' ? Math.max(0, anchor.targetMs - elapsed) : 0; }
       function displayAt(anchor, elapsed) { if (!anchor) return 0; return anchor.mode === 'countdown' ? remainingAt(anchor, elapsed) : elapsed; }
+      function overtimeAt(anchor, elapsed) { if (!anchor || anchor.mode !== 'countdown') return 0; return Math.max(0, elapsed - anchor.targetMs); }
       function splitClock(ms, fine) {
         const full = fmtClock(ms, fine !== false);
         const dot = full.indexOf('.');
         return { whole: dot >= 0 ? full.slice(0, dot) : full, cs: dot >= 0 ? full.slice(dot + 1) : '00' };
       }
-      return { nowPerf, baseOf, keyOf, anchorFor, sync, elapsedAt, remainingAt, displayAt, splitClock };
+      return { nowPerf, baseOf, keyOf, anchorFor, sync, elapsedAt, remainingAt, displayAt, overtimeAt, splitClock };
     })();
     function ClockDigits(props) {
       const anchor = props.anchor || null;
@@ -1164,6 +1170,33 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null,
         h('span', { ref: wholeRef }, initial.whole),
         fine ? h('span', { ref: csRef, className: csClass }, '.' + initial.cs) : null
+      );
+    }
+    function OvertimeBadge(props) {
+      const anchor = props.anchor || null;
+      const badgeRef = useRef(null);
+      const numRef = useRef(null);
+      const read = () => StudyClock.overtimeAt(anchor, StudyClock.elapsedAt(anchor, StudyClock.nowPerf()));
+      const initial = read();
+      useEffect(() => {
+        let raf = 0;
+        let last = '';
+        const paint = () => {
+          const ms = read();
+          const text = fmtClock(ms, false);
+          if (badgeRef.current) badgeRef.current.style.display = ms > 0 ? 'inline-flex' : 'none';
+          if (numRef.current && text !== last) { numRef.current.textContent = text; last = text; }
+        };
+        paint();
+        const ticking = Boolean(anchor && anchor.running && !(anchor.excludeAgent && anchor.busyNow));
+        if (ticking && typeof requestAnimationFrame === 'function') {
+          const loop = () => { paint(); raf = requestAnimationFrame(loop); };
+          raf = requestAnimationFrame(loop);
+        }
+        return () => { if (raf) cancelAnimationFrame(raf); };
+      }, [anchor]);
+      return h('span', { ref: badgeRef, className: 'tch-overtime-badge ' + (props.className || ''), style: { display: initial > 0 ? 'inline-flex' : 'none' }, title: '超过原计划时长的部分仍在计时' },
+        '已超时', h('span', { className: 'tch-overtime-digits' }, '+', h('span', { ref: numRef }, fmtClock(initial, false)))
       );
     }
     function useStudyAnchor(timer) {
@@ -1610,11 +1643,11 @@ window.__ModuleLoader__.load({
       const focusOrigin = useRef({ x: 0, y: 0 });
       const [bloom, setBloom] = useState(0);
       const [finished, setFinished] = useState(false);
-      const [focusDock, setFocusDock] = useState(() => { try { const d = localStorage.getItem('dsh-teaching:timer-dock:v2'); return d === 'left' || d === 'center' || d === 'right' ? d : 'right'; } catch { return 'right'; } });
+      const [focusDock, setFocusDock] = useState(() => { try { const d = localStorage.getItem('dsh-teaching:timer-dock:v3'); return d === 'left' || d === 'center' || d === 'right' ? d : 'center'; } catch { return 'center'; } });
       const overlayRef = useRef(null);
       const [data, setData] = useState(null);
       const [error, setError] = useState('');
-      const [draft, setDraft] = useState({ mode: 'stopwatch', targetMs: 25 * 60000, subjectId: '', excludeAgent: false });
+      const [draft, setDraft] = useState({ mode: 'stopwatch', targetMs: 25 * 60000, subjectId: '', excludeAgent: false, overtime: false });
       const stateSigRef = useRef('');
       const seqRef = useRef(0);
       const appliedSeqRef = useRef(0);
@@ -1634,6 +1667,7 @@ window.__ModuleLoader__.load({
       const focusRef = useRef(focus); focusRef.current = focus;
       const draftInited = useRef(false);
       const endingRef = useRef(false);
+      const overtimeFxRef = useRef(false);
       const postRef = useRef(null);
       const applyDraftRef = useRef(null);
       const commitRef = useRef(null);
@@ -1656,14 +1690,14 @@ window.__ModuleLoader__.load({
           // not create a new state or reset the clock anchor; otherwise the display
           // wobbles with network latency every poll interval.
           const view = Object.assign({}, json, { now: 0 });
-          if (view.timer) view.timer = Object.assign({}, view.timer, { elapsedMs: 0, remainingMs: 0, now: 0 });
+          if (view.timer) view.timer = Object.assign({}, view.timer, { elapsedMs: 0, remainingMs: 0, overtimeMs: 0, expired: false, now: 0 });
           const sig = JSON.stringify(view);
           if (sig !== stateSigRef.current) {
             stateSigRef.current = sig;
             setData(json);
             if (!draftInited.current && json.timer) {
               const t = json.timer;
-              setDraft({ mode: t.mode || 'stopwatch', targetMs: Number(t.targetMs) || 25 * 60000, subjectId: t.subjectId || '', excludeAgent: Boolean(t.excludeAgent) });
+              setDraft({ mode: t.mode || 'stopwatch', targetMs: Number(t.targetMs) || 25 * 60000, subjectId: t.subjectId || '', excludeAgent: Boolean(t.excludeAgent), overtime: Boolean(t.overtime) });
               draftInited.current = true;
             }
           }
@@ -1679,7 +1713,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => () => { if (commitRef.current) clearTimeout(commitRef.current); }, []);
       useEffect(() => { if (pos) { try { localStorage.setItem('dsh-teaching:timer-pos:v1', JSON.stringify(pos)); } catch {} } }, [pos]);
-      useEffect(() => { try { localStorage.setItem('dsh-teaching:timer-dock:v2', focusDock); } catch {} }, [focusDock]);
+      useEffect(() => { try { localStorage.setItem('dsh-teaching:timer-dock:v3', focusDock); } catch {} }, [focusDock]);
       useEffect(() => { if (!timer || timer.mode !== 'countdown' || timer.status === 'idle') setFinished(false); }, [timer]);
       useEffect(() => {
         const clamp = () => {
@@ -1715,11 +1749,20 @@ window.__ModuleLoader__.load({
       // 各自持有轻量视图；时钟读数用 ref 直接写 textContent，焦点场景最多 8fps 更新。
 
       useEffect(() => {
-        if (!clockAnchor || !clockAnchor.running || clockAnchor.mode !== 'countdown') { endingRef.current = false; return undefined; }
+        if (!clockAnchor || !clockAnchor.running || clockAnchor.mode !== 'countdown') { endingRef.current = false; overtimeFxRef.current = false; return undefined; }
+        if (!clockAnchor.overtime) overtimeFxRef.current = false;
         let timeoutId = 0;
         const arm = () => {
           const left = Math.max(0, clockAnchor.targetMs - StudyClock.elapsedAt(clockAnchor, StudyClock.nowPerf()));
           if (left <= 0) {
+            if (clockAnchor.overtime) {
+              if (!overtimeFxRef.current) {
+                overtimeFxRef.current = true;
+                setBloom((b) => b + 1);
+                setFinished(true);
+              }
+              return;
+            }
             if (!endingRef.current) {
               endingRef.current = true;
               setBloom((b) => b + 1);
@@ -1743,7 +1786,7 @@ window.__ModuleLoader__.load({
       // 模型排定的倒计时：立刻把滚轮切到它设定的时长并播放滚动动画，等本轮回答结束才真正起跑。
       useEffect(() => {
         if (!timer || !timer.pendingStart) return;
-        setDraft({ mode: 'countdown', targetMs: Number(timer.targetMs) || 25 * 60000, subjectId: timer.subjectId || '', excludeAgent: Boolean(timer.excludeAgent) });
+        setDraft({ mode: 'countdown', targetMs: Number(timer.targetMs) || 25 * 60000, subjectId: timer.subjectId || '', excludeAgent: Boolean(timer.excludeAgent), overtime: Boolean(timer.overtime) });
         setOpen(true);
       }, [timer && timer.pendingToken]);
       useEffect(() => {
@@ -1771,7 +1814,7 @@ window.__ModuleLoader__.load({
         return () => clearTimeout(id);
       }, [running, lastAutoToken]);
 
-      const sendConfig = useCallback((next) => postRef.current({ action: 'config', mode: next.mode, targetMs: next.targetMs, subjectId: next.subjectId || null, excludeAgent: Boolean(next.excludeAgent) }).catch((err) => setError(String(err.message || err))), []);
+      const sendConfig = useCallback((next) => postRef.current({ action: 'config', mode: next.mode, targetMs: next.targetMs, subjectId: next.subjectId || null, excludeAgent: Boolean(next.excludeAgent), overtime: Boolean(next.overtime) }).catch((err) => setError(String(err.message || err))), []);
       const pushDraftConfig = useCallback((next) => {
         if (commitRef.current) { clearTimeout(commitRef.current); commitRef.current = null; }
         setDraft(next);
@@ -1793,13 +1836,14 @@ window.__ModuleLoader__.load({
         try {
           if (commitRef.current) { clearTimeout(commitRef.current); commitRef.current = null; }
           endingRef.current = false;
+          overtimeFxRef.current = false;
           setFinished(false);
-          await post({ action: 'config', mode: draft.mode, targetMs: draft.targetMs, subjectId: draft.subjectId || null, excludeAgent: Boolean(draft.excludeAgent) });
+          await post({ action: 'config', mode: draft.mode, targetMs: draft.targetMs, subjectId: draft.subjectId || null, excludeAgent: Boolean(draft.excludeAgent), overtime: Boolean(draft.overtime) });
           await post({ action: 'start' });
         } catch (err) { setError(String(err.message || err)); }
       };
       const pause = () => post({ action: 'pause' }).catch((err) => setError(String(err.message || err)));
-      const reset = () => { endingRef.current = false; setFinished(false); post({ action: 'reset' }).catch((err) => setError(String(err.message || err))); };
+      const reset = () => { endingRef.current = false; overtimeFxRef.current = false; setFinished(false); post({ action: 'reset' }).catch((err) => setError(String(err.message || err))); };
       const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const enterFocus = () => {
         // Focus can be entered at any time; the tree simply stays a seedling until timing starts.
@@ -1929,6 +1973,8 @@ window.__ModuleLoader__.load({
       const dockCls = focusDock === 'left' ? ' tch-focus-dock-left' : (focusDock === 'right' ? ' tch-focus-dock-right' : '');
       const countdown = timer && timer.mode === 'countdown';
       const endNow = finished || Boolean(countdown && timer && timer.status !== 'idle' && Number(timer.targetMs) > 0 && StudyClock.elapsedAt(clockAnchor, StudyClock.nowPerf()) >= Number(timer.targetMs) - 20);
+      const overtimeMounted = Boolean(countdown && timer && timer.status !== 'idle' && (timer.overtime || timer.expired));
+      const overtimeEnd = Boolean(clockAnchor && clockAnchor.overtime && running && countdown);
       // 一个固定满屏的遮罩根节点 + 一个会移动/伸缩的 pane：
       // 居中 ↔ 居右时 pane 的 left/width 与 DSH frame 的 width/margin 同步 0.82s 缓动，
       // 时钟字号、场景尺寸、控件间距也走 CSS transition，不再整块跳位。
@@ -1938,6 +1984,7 @@ window.__ModuleLoader__.load({
             [['left', '居左'], ['center', '居中'], ['right', '居右']].map((d) => h('button', { key: d[0], type: 'button', className: 'tch-focus-dockbtn' + (focusDock === d[0] ? ' on' : ''), 'aria-pressed': focusDock === d[0] ? 'true' : 'false', onClick: () => setFocusDock(d[0]) }, d[1]))
           ),
           h(FocusGrowth, { timer, anchor: clockAnchor, running, bloom, finished }),
+          overtimeMounted ? h(OvertimeBadge, { anchor: clockAnchor, className: 'tch-overtime-focus' }) : null,
           h('button', { type: 'button', className: 'tch-focus-exit', onClick: exitFocus, 'aria-label': '退出专注模式' }, iconX, '退出专注'),
           h('div', { className: 'tch-focus-main' },
             h('div', { className: 'tch-focus-eyebrow' },
@@ -1954,7 +2001,7 @@ window.__ModuleLoader__.load({
               h('button', { type: 'button', className: 'tch-focus-side', onClick: exitFocus, title: '返回', 'aria-label': '返回计时卡片' }, iconExit)
             )
           ),
-          endNow ? h('div', { className: 'tch-focus-end', role: 'status', 'aria-live': 'polite' }, h('span', { className: 'tch-end-check' }, iconCheck), '本轮学习结束 · 休息一下') : null
+          endNow ? h('div', { className: 'tch-focus-end', role: 'status', 'aria-live': 'polite' }, h('span', { className: 'tch-end-check' }, iconCheck), overtimeEnd ? '计划时间已到 · 超时继续计时中' : '本轮学习结束 · 休息一下') : null
         )
       );
 
@@ -1986,11 +2033,15 @@ window.__ModuleLoader__.load({
             )
           ),
           h(TchSelect, { value: draft.subjectId || '', disabled: running, style: { marginBottom: 10 }, label: '选择学科', options: [{ value: '', label: '不指定学科' }].concat(subjects.map((s) => ({ value: s.id, label: s.name + (s.term ? ' · ' + s.term : '') }))), onChange: (val) => { const next = { ...draft, subjectId: val }; applyDraftRef.current && applyDraftRef.current(next); } }),
-          h('div', { style: { marginBottom: 12 } },
+          h('div', { style: { marginBottom: 12, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 7 } },
             h('label', { className: 'tch-check' },
               h('input', { type: 'checkbox', checked: Boolean(draft.excludeAgent), onChange: (e) => { const next = { ...draft, excludeAgent: e.target.checked }; applyDraftRef.current && applyDraftRef.current(next); } }),
               '不计入 AI 工作用时'
-            )
+            ),
+            draft.mode === 'countdown' && (!timer || !pendingStart) ? h('label', { className: 'tch-check', title: '倒计时归零后不自动暂停，角落实时显示已超时多久；模型也能读到超时时间' },
+              h('input', { type: 'checkbox', checked: Boolean(draft.overtime), onChange: (e) => { const next = { ...draft, overtime: e.target.checked }; applyDraftRef.current && applyDraftRef.current(next); } }),
+              '归零后继续计时（超时）'
+            ) : null
           ),
           h('div', { className: 'tch-row', style: { gap: 10, justifyContent: 'center', flexWrap: 'nowrap' } },
             running
@@ -2000,7 +2051,8 @@ window.__ModuleLoader__.load({
             h('button', { type: 'button', className: 'tch-timer-focus-btn', onClick: enterFocus, title: '进入专注计时，让树苗成长' }, iconLeaf, '专注')
           ),
           error ? h('div', { style: { marginTop: 8, fontSize: 12, color: '#e5484d', textAlign: 'center' } }, error) : null
-        ))
+        )),
+        (!(focus || focusPhase) && overtimeMounted) ? h(OvertimeBadge, { anchor: clockAnchor, className: 'tch-overtime-corner' }) : null
       );
     }
 
@@ -2839,7 +2891,7 @@ window.__ModuleLoader__.load({
         Component.displayName = 'RichContentFence_' + lang;
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({ name: 'conversation.chat.markdown.fence', key: lang, id, order: 120 }, Component));
       }
-    try { window.__DSH_RICH_CONTENT__ = { version: '0.3.1', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
+    try { window.__DSH_RICH_CONTENT__ = { version: '0.4.0', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
     return { inject: ['slots'], apply, __test: {

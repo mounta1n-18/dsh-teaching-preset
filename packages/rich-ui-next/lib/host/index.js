@@ -1482,9 +1482,9 @@ function buildSchemaFromFactory(factory) {
   return z.object({
     promptMode: markVolatile(
       z.union([
-        z.const("default").description("ChatGPT 结构化排版 + 富交互增强（推荐）"),
+        z.const("default").description("DSH 原生富 UI 优先：结构清晰、视觉与交互按需增强（推荐）"),
         z.const("always").description(
-          "全量 Rich UI 模式（除极简确认外均用 Rich UI 卡片呈现）"
+          "全程 Rich UI 模式（除极简确认外均用 Rich UI 卡片呈现）"
         ),
         z.const("on-demand").description(
           "轻量按需模式（保持清晰 Markdown，仅明确要求时触发 Rich UI）"
@@ -1727,9 +1727,9 @@ const SKILL_DIR = resolve(
 const PROMPT_PATH = resolve(SKILL_DIR, "prompt.md");
 function buildSection(hasTool = true, mode = "default") {
   const body = readFileSync(PROMPT_PATH, "utf8").trim();
-  const lead = mode === "always" ? "Use a fenced rich-ui block by default for every substantive reply (troubleshooting, upgrades, checklists, comparisons, dashboards, collections). Organize with `callout`, `stat`/`meta`, `divider`, `table`, and `checklist`. Only 1-line acknowledgements stay prose. This language is NOT dsh-ui." : mode === "on-demand" ? "Structure replies cleanly in scannable Markdown (conclusion first, headings/`---`, tables, `✅`/`⚠️`/`❌` checklists, short paragraphs — never prose walls). Use a fenced rich-ui block when asked for visual layouts, dashboards, charts, calculators, comparisons, or collections. This language is NOT dsh-ui." : "Structure every substantive reply like ChatGPT: 1-sentence conclusion first, headings/`---` dividers, tables for upgrades/benchmarks, `✅`/`⚠️`/`❌` checklists, separate deliverables, and 2–3 line paragraphs (no prose walls). Emit a fenced rich-ui block for charts, KPIs, calculators, collections, diagrams/layers/timelines, exportable tables, or `checklist`/`callout` reports. This language is NOT dsh-ui.";
-  const refs = hasTool ? `Need fields? Call \`rich_ui_validate({helpFor:"chart"|"table"|"stat"|"controls"|"entities"|"expr"|"layout"|"media"})\` (disk refs: ${SKILL_DIR}/references/schema.md, ${SKILL_DIR}/references/examples.md).` : `Reference files (only if needed): ${SKILL_DIR}/references/schema.md and ${SKILL_DIR}/references/examples.md.`;
-  const toolLine = hasTool ? "The host registers the `rich_ui_validate` tool in this session. Call it once with the exact document before emitting each rich-ui block, fix any reported error, and send the validated document. The tool returns schema errors as a tool result; no user-visible repair message exists. Stop after two failed validations: drop optional nodes, keep the core list, retry once, then answer in prose." : "No `rich_ui_validate` tool is registered in this session. Do not call it; check the document against the reference files and send only a complete valid block.";
+  const lead = mode === "always" ? "Treat Rich UI as the default response surface for substantive answers. Use a fenced rich-ui block for explanations, troubleshooting, plans, progress or cost reports, comparisons, checklists, dashboards, collections and tutorials, composing with cards, callouts, stats, tables, checklists, tabs and diagrams. Only short acknowledgements and conversational replies stay prose. Respect an explicit request for plain Markdown. This language is NOT dsh-ui." : mode === "on-demand" ? "Keep replies clean and scannable in Markdown (conclusion first, headings, tables, short paragraphs). Use Rich UI when the user asks for visual layouts, dashboards, charts, calculators, comparisons, collections or interactive figures. This language is NOT dsh-ui." : "Use DSH's built-in Rich UI (`rich-ui`) proactively whenever it makes a substantive answer clearer, more scannable or more useful — do not wait for the user to ask for a visual. Strong fits: teaching and explanations, progress or cost summaries, comparisons, plans, checklists, metrics and KPIs, charts, calculators, configurators, diagrams, timelines, collections, and detailed reports. Prefer Rich UI over a long plain list when hierarchy, color, cards, tables, callouts or local interactivity would help the reader. Keep short conversational replies in plain Markdown, and honour an explicit request for plain Markdown. This is built-in DSH output syntax, not an external plugin; never talk to the user about installing or enabling it. This language is NOT dsh-ui.";
+  const refs = hasTool ? `Need fields? Call the built-in helper \`rich_ui_validate({helpFor:"chart"|"table"|"stat"|"controls"|"entities"|"expr"|"layout"|"media"})\`.` : `Schema reference (only if needed): ${SKILL_DIR}/references/schema.md and ${SKILL_DIR}/references/examples.md.`;
+  const toolLine = hasTool ? "Before sending, you may check a rich-ui block with the built-in `rich_ui_validate({document:'...'})` helper. Do this when the block is large or uses unfamiliar fields; if it reports errors, fix them and resend. Simple blocks you are confident in do not need a validation call. Always emit strict valid JSON in a normal fenced block, and never expose internal validation chatter to the user." : "No schema helper is available in this session; check the document against the reference and send only a complete valid block.";
   return [lead, body, refs, toolLine].join("\n\n");
 }
 function readOption(config, key2, fallback) {
@@ -1737,7 +1737,7 @@ function readOption(config, key2, fallback) {
   const val = typeof raw === "object" && raw !== null && "get" in raw && typeof raw.get === "function" ? raw.get() : raw;
   return val === void 0 ? fallback : val;
 }
-const DEFAULT_SECTION_ORDER = 9900;
+const DEFAULT_SECTION_ORDER = 5000;
 function resolveSectionOrder(systemPrompt) {
   if (typeof systemPrompt.getSectionOrder === "function") {
     const structured = systemPrompt.getSectionOrder("STRUCTURED_OUTPUT");
@@ -1783,17 +1783,6 @@ function apply(ctx, config) {
       hasTool = false;
     }
   };
-  const toolAvailable = (assembly) => {
-    if (!hasTool || !tool) return false;
-    const owner = toolCtx;
-    const lookup = owner.tools?.get;
-    if (typeof lookup !== "function") return true;
-    try {
-      return lookup.call(owner.tools, tool.name, assembly?.scope) !== void 0;
-    } catch {
-      return true;
-    }
-  };
   const syncPrompt = (rethrowOnError) => {
     const promptMode = readOption(config, "promptMode", "default");
     if (promptMode === "off") {
@@ -1814,7 +1803,7 @@ function apply(ctx, config) {
             "promptMode",
             "default"
           );
-          return liveMode === "off" ? "" : buildSection(toolAvailable(assembly), liveMode);
+          return liveMode === "off" ? "" : buildSection(hasTool, liveMode);
         },
         interpolate: false
       });

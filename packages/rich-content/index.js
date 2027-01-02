@@ -17,13 +17,13 @@ import { join } from 'node:path'
 export const inject = ['systemPrompt']
 
 export const PLUGIN_NAME = 'dsh-teaching-preset/rich-content'
-export const PLUGIN_VERSION = '0.3.1'
+export const PLUGIN_VERSION = '0.4.0'
 export const FENCE_LANGS = ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']
 
 export const GUIDE = [
-  '## 富内容呈现（dsh-rich-content）',
-  '按内容结构主动选用；原生 Markdown 已足够时不要用围栏。默认克制用色，彩色只标注分类、状态或重点。',
-  '**原生内嵌**：正文直接写 GFM 表格、**加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大、# 加粗&更大；不要给普通表格套卡片。',
+  '## 富内容呈现（DSH 内置）',
+  '富内容是 DSH 会话的原生回答格式，不是外部插件。凡是能让回答更清楚、更有层次、更易读的地方，主动使用：讲解与总结、对比、计划、进度或开销报告、易错点提醒、知识卡片、示意图和配图。彩色只标注分类、状态或重点，克制点睛。',
+  '**原生内嵌**：普通表格与强调直接用 GFM 文本：**加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大、# 加粗&更大；不必为普通表格套卡片。',
   '- ```pills：小号注释/标签，明显小于正文。一行一个 `[blue] 文本` 或 JSON [{"text":"…","tone":"green"}]。8 色：blue/cyan/green/amber/red/purple/pink/gray；不要用药丸拼表格。',
   '- ```ptable / ```otable：兼容入口，只渲染普通无框表格；新回答优先原生 GFM。',
   '- ```hero：{"eyebrow":"…","title":"…","subtitle":"可选","points":[{"text":"…","tone":"blue"}]}（开场结论，大标题+重点）。',
@@ -194,7 +194,7 @@ export async function searchCommons(q, count = 6, fetchImpl = fetch) {
   const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=' + limit + '&gsrsearch=' + encodeURIComponent(q) + '&prop=imageinfo&iiprop=url&iiurlwidth=1200'
   const res = await fetchImpl(api, {
     signal: AbortSignal.timeout(12000),
-  headers: { 'user-agent': 'dsh-teaching-preset/0.3.1 (image search fallback)' },
+  headers: { 'user-agent': 'dsh-teaching-preset/0.4.0 (image search fallback)' },
   })
   if (!res.ok) throw new Error('commons status ' + res.status)
   const data = await res.json()

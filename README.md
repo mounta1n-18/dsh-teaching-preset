@@ -2,11 +2,16 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
- - 当前版本：**0.3.1**
+ - 当前版本：**0.4.0**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
+
+### 0.4.0 更新
+- 番茄钟倒计时支持“归零后继续计时（超时）”：到点不自动暂停，在计时器角落与专注模式中实时显示 `已超时 +HH:MM:SS`；暂停保留超时，`teach_timer_read` 与计时状态文本向模型返回 `overtime / expired / overtimeMs`，`teach_timer_control` 可用 `overtime:true` 或 `set_overtime` 开关。
+- 修复首次进入专注模式默认居右：现在首次默认居中，布局偏好改用新的 v3 持久化键。
+- `rich-ui` 与 `rich-content` 提示词改以 DSH 原生富 UI 内部能力呈现，默认鼓励在讲解、总结、报告、对比、计划与互动控件中主动使用；去掉“逐块强制校验、失败两次就退回纯文本”等劝退与冗余说明，保留大块/陌生字段按需调用 `rich_ui_validate`。
 
 ### 0.3.1 修复
 - 表格单元格里用反引号包住的六档强调标记（如 `` `**加粗**` ``）现在会渲染成真实的加粗/加大/减淡/减小样式。
@@ -69,8 +74,9 @@ DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`
 ### 计时器与专注模式
 
 - 右侧「计时器」药丸展开 iOS 风格卡片：正计时/倒计时、时/分/秒三列滚轮、自定义圆角学科下拉、可选「不计入 AI 工作用时」、开始/暂停/重置。
-- 专注模式默认居右，位置（左/中/右）跨会话持久化；树苗只在运行时生长，暂停冻结，结束时苹果掉落提醒休息。
-- 模型工具 `teach_timer_control` 可排定 `schedule_start`，支持 `studyMinutes` 与 `questionMinutes` 拆分学习与做题时间（后端相加为总倒计时）；倒计时在**当轮模型回答结束时**启动。`teach_timer_read` 读取状态与近 24 小时历史；系统约每 3 轮自动附上计时状态。计时工具仅 `teaching` 预设可用。
+- 专注模式首次默认居中，位置（左/中/右）跨会话持久化；树苗只在运行时生长，暂停冻结，结束时苹果掉落提醒休息。
+- 倒计时可选“归零后继续计时（超时）”：到点不自动暂停，在计时器角落和专注模式实时显示已超时多久；模型可通过 `teach_timer_read` 读取 `overtimeMs`，判断学生额外花费的时间并提醒休息。
+- 模型工具 `teach_timer_control` 可排定 `schedule_start`，支持 `studyMinutes` 与 `questionMinutes` 拆分学习与做题时间（后端相加为总倒计时）；倒计时在**当轮模型回答结束时**启动。`teach_timer_read` 读取状态、超时字段与近 24 小时历史；`teach_timer_control` 的 `overtime:true` 或 `set_overtime` 可开/关归零后继续计时。系统约每 3 轮自动附上计时状态。计时工具仅 `teaching` 预设可用。
 
 ### 其它教学围栏
 
@@ -84,7 +90,7 @@ DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`
 
 ## Rich UI 模块（融合 `dsh-rich-ui-next`）
 
-- 模型可在回答中输出 `rich-ui` 围栏 JSON，渲染指标卡、图表（柱状/折线/面积/环形/散点等）、可排序筛选表格、手风琴、时间线、清单、标签页、局部计算器与表达式、右侧实体面板等；校验工具 `rich_ui_validate` 可在输出前检查 JSON 并给出路径诊断。
+- 模型可在回答中输出 `rich-ui` 围栏 JSON，渲染指标卡、图表（柱状/折线/面积/环形/散点等）、可排序筛选表格、手风琴、时间线、清单、标签页、局部计算器与表达式、右侧实体面板等；默认提示词鼓励主动使用，校验工具 `rich_ui_validate` 可在输出前按需检查 JSON 并给出路径诊断。
 - 上游 `dsh-rich-ui-next@1.5.4` 的发布编译产物（`lib/host/`）、提示词、locale、配置补丁与许可保留在 `packages/rich-ui-next/`，并由根 `index.js` 组合应用；不包含上游 TypeScript 源码与测试。
 - 上游提示词/参考资料位于 `packages/rich-ui-next/prompt-rich-ui/`。
 - 功能核对、自动化证据与需重启后复测项见 [`docs/RICH-UI-PARITY.md`](docs/RICH-UI-PARITY.md)；克制线条综合演示在 [`docs/demos/restrained-signal-map.rich-ui.json`](docs/demos/restrained-signal-map.rich-ui.json)。
@@ -100,6 +106,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.3.1` 到 npm。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.3.1` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.4.0` 到 npm。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.4.0` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。

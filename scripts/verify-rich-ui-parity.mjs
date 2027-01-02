@@ -28,8 +28,9 @@ assert.ok(Array.isArray(bad.errors) && bad.errors.length > 0);
 // before inject(['tools']) resolved, aborting before the validator or fence prompt registered.
 let registeredValidator = null;
 let promptSections = 0;
+let capturedPrompt = null;
 const strictRoot = {
-  systemPrompt: { section() { promptSections += 1; return () => {}; } },
+  systemPrompt: { section(spec) { promptSections += 1; capturedPrompt = spec; return () => {}; } },
   effect(fn) { const dispose = fn(); return typeof dispose === 'function' ? dispose : () => {}; },
   on() { return () => {}; },
   inject(deps, callback) {
@@ -47,6 +48,11 @@ assert.equal(registeredValidator?.name, 'rich_ui_validate', 'validator must regi
 assert.equal(typeof registeredValidator.execute, 'function');
 assert.ok(promptSections > 0, 'fence prompt section must register alongside validator');
 if (typeof disposeHost === 'function') disposeHost();
+const promptText = capturedPrompt && typeof capturedPrompt.text === 'function' ? capturedPrompt.text({}) : '';
+assert.ok(promptText.includes('proactively'), 'default rich-ui prompt must encourage proactive use');
+assert.ok(promptText.includes('built-in DSH'), 'rich-ui must present itself as native DSH capability');
+assert.ok(!promptText.includes('Stop after two failed validations'), 'discouraging fallback prose must be removed');
+assert.ok(capturedPrompt.order <= 5200, 'rich-ui section should sit near native prompt sections, not at the tail');
 let factory = null;
 const headChildren = [];
 const styleFactory = () => ({ textContent: '', setAttribute() {}, append() {}, remove() {}, querySelector() { return null; } });

@@ -1,6 +1,6 @@
 # Rich UI responses
 
-Render the answer with clear structure on every reply, and elevate to the installed `rich-ui` renderer whenever visual or interactive components help. This is a declarative JSON language, not HTML, React, CSS, JavaScript, or the separate `dsh-ui` language.
+Rich UI is a built-in DSH response format. Use it proactively whenever a substantive answer benefits from clearer hierarchy, color, cards, tables, callouts, diagrams or local interactivity; do not wait for the user to ask for a visual. This is a declarative JSON language, not HTML, React, CSS, JavaScript, or the separate `dsh-ui` language.
 
 ## Choose the surface
 
@@ -8,14 +8,15 @@ Always keep replies scannable: lead with a conclusion, split sections with headi
 
 Use `entities` plus `entity-list` when the user asks to find, show, list, compare, shortlist, choose or recommend real things: products, films, anime, books, games, places, tools, courses or people. Ten items are still one entity list with a detail panel.
 
-Use `rich-ui` when the answer has that shape:
+Reach for `rich-ui` whenever the answer has one of these shapes:
 
 - metrics or a report → `stat`, `chart`, `table`;
 - verification, upgrade or delivery summary → `callout`, `divider`, `table`, `checklist`;
 - a budget, quote or configurator → controls with `stateKey` and `computed`;
-- a process or architecture → `diagram` or `layers`.
+- a process or architecture → `diagram` or `layers`;
+- a lesson, explanation or study guide → `card`, `callout`, `tabs`, `accordion`, `checklist`, `diagram`, and a few restrained `pills` for emphasis.
 
-Honour explicit requests for plain Markdown. Never answer a collection with a Markdown table or a plain bullet list: it cannot carry photos, prices, facts or a detail panel. A single short fact stays prose.
+Honour explicit requests for plain Markdown. Do not answer a collection with only a Markdown table or plain bullet list: it cannot carry photos, prices, facts or a detail panel. A single short fact or casual acknowledgement stays prose.
 
 ## Output contract
 
@@ -31,7 +32,7 @@ Success: one valid block with the items the user asked about and every reference
 
 ## Validate before sending
 
-Before sending, check the document against the contract above: strict JSON, `version: 1`, required fields, and every entity reference resolving. Invalid blocks render a diagnostic card; fix the JSON yourself rather than relying on a repair message. Never emit `[rich-ui-repair]`.
+Before sending, check strict JSON, `version: 1`, required fields, and that every entity reference resolves. For large or unfamiliar blocks, call `rich_ui_validate({document})` first and fix any reported errors. Never emit `[rich-ui-repair]`.
 
 ## Compose the answer
 

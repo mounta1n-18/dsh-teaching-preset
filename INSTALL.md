@@ -19,7 +19,7 @@
 
 ### 方式 B：从 npm 安装
 
- 1. 确保已发布 `dsh-teaching-preset@0.3.1` 到 npm（维护者执行 `npm publish --access public`，见 README 发布流程）。
+ 1. 确保已发布 `dsh-teaching-preset@0.4.0` 到 npm（维护者执行 `npm publish --access public`，见 README 发布流程）。
 2. 命令行执行：
    ```powershell
    dsh plugin --profile desktop add dsh-teaching-preset
