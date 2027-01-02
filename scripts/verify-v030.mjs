@@ -45,6 +45,46 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   assert(pub.status === 'running' && pub.elapsedMs < 5000, 'starting expired countdown with overtime off must reset');
   teach.scheduleAutoStart(timerRootTest, { minutes: 1, overtime: true });
   assert(teach.readTimer(timerRootTest).overtime === true && teach.readTimer(timerRootTest).pendingAutoStart, 'scheduled countdown must carry overtime flag');
+  // v0.6.0 behavior: overlapping AI busy intervals are unioned, never double-counted.
+  const nowT = 100000;
+  const runningTimer = { mode: 'stopwatch', status: 'running', elapsedMs: 0, startedAt: nowT - 20000, excludeAgent: true };
+  pub = teach.publicTimer(timerRootTest, runningTimer, nowT, [{ start: nowT - 10000, end: nowT - 5000 }, { start: nowT - 8000, end: nowT - 3000 }]);
+  assert(pub.elapsedMs === 13000, 'overlapping busy intervals must be unioned before subtracting: ' + pub.elapsedMs);
+  const busyOverlapRoot = path.join(home, 'busy-overlap-test');
+  teach.persistBusy(busyOverlapRoot, 0, 10000);
+  teach.persistBusy(busyOverlapRoot, 5000, 15000);
+  const busyMerged = teach.readBusy(busyOverlapRoot, 15000);
+  assert(busyMerged.length === 1 && busyMerged[0].start === 0 && busyMerged[0].end === 15000, 'persistBusy must merge overlapping stored intervals: ' + JSON.stringify(busyMerged));
+  // v0.6.0 behavior: progress has one deduplicated chapter basis and keeps done across timetable rewrites.
+  const pp = teach.subjectProgress({ totalChapters: 5, completedChapters: ['C', 'B'], timetable: [
+    { chapter: 'A', title: 'a1', minutes: 10, done: true }, { chapter: 'A', title: 'a2', minutes: 20, done: false }, { chapter: 'B', title: 'b1', minutes: 30, done: true },
+  ] });
+  assert(pp.completedCount === 2 && pp.total === 5 && pp.remainingCount === 1 && pp.percent === 40 && pp.remainingMinutes === 20, 'subjectProgress chapter/row basis mismatch: ' + JSON.stringify(pp));
+  const ppNoDeclared = teach.subjectProgress({ totalChapters: 0, completedChapters: ['C', 'B'], timetable: [
+    { chapter: 'A', title: 'a1', done: false }, { chapter: 'A', title: 'a2', done: false }, { chapter: 'B', title: 'b1', done: false },
+  ] });
+  assert(ppNoDeclared.completedCount === 2 && ppNoDeclared.total === 3 && ppNoDeclared.percent === 67, 'external completed chapter must not mask total progress: ' + JSON.stringify(ppNoDeclared));
+  const learnDir = path.join(home, 'learn-behavior');
+  fs.mkdirSync(learnDir, { recursive: true });
+  teach.writeConfig({ root: learnDir });
+  const subjectTool = teach.TOOL_DEFS.find((t) => t.name === 'teach_subjects');
+  const addedSubject = await subjectTool.execute({ action: 'add', name: '信号与系统', timetable: [
+    { chapter: 'A', title: 'a1', done: true, doneAt: '2027-01-01T00:00:00.000Z' },
+    { chapter: 'A', title: 'a2' },
+    { chapter: 'B', title: 'b1', done: true, doneAt: '2027-01-02T00:00:00.000Z' },
+  ], completedChapters: ['C'], totalChapters: 5 });
+  const rewritten = await subjectTool.execute({ action: 'update', id: addedSubject.subject.id, timetable: [
+    { id: 'new-1', chapter: 'A', title: 'a2' },
+    { id: 'new-2', chapter: 'B', title: 'b1' },
+    { id: 'new-3', chapter: 'B2', title: 'b1' },
+  ] });
+  const tt = rewritten.subject.timetable;
+  assert(tt.length === 3 && tt[0].done === false, 'rewritten unfinished row must stay unfinished');
+  assert(tt[1].done === true && tt[1].doneAt === '2027-01-02T00:00:00.000Z', 'rewriting timetable must keep done/doneAt for the same chapter+title: ' + JSON.stringify(tt[1]));
+  assert(tt[2].done === false && tt[2].doneAt === '', 'done must not leak to a same-title row in another chapter');
+  assert(rewritten.progress.completedCount === 2 && rewritten.progress.total === 5 && rewritten.progress.remainingCount === 2 && rewritten.progress.percent === 40, 'rewritten progress mismatch: ' + JSON.stringify(rewritten.progress));
+  let tooMany = false; try { teach.saveFormAttachments(new Array(13).fill({ dataUrl: 'data:image/png;base64,AAAA' })); } catch (err) { tooMany = /最多上传 12 张/.test(String(err && err.message)); }
+  assert(tooMany, 'server must reject more than 12 images per whole form');
   const clientNow = fs.readFileSync(path.join(root, 'packages/teaching/client.js'), 'utf8');
   assert(!clientNow.includes("getItem('dsh-teaching:timer-dock:v3')") && clientNow.includes("getItem('dsh-teaching:timer-dock:v4')") && clientNow.includes(": 'center'; } catch { return 'center'; }"), 'focus dock default must be center with fresh persistence key');
   assert(clientNow.includes('归零后继续计时（超时）') && clientNow.includes('tch-overtime-badge'), 'overtime UI missing');
@@ -70,8 +110,11 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   const delivered = [];
   const admittedCalls = [];
   const fakeAgent = { session: { id: 'sess-test' }, followup(msg) { delivered.push(msg); } };
+  const statusHandlers = [];
+  const cleanups = [];
   const scope = {
-    effect(fn) { return fn(); },
+    effect(fn) { const cleanup = fn(); if (typeof cleanup === 'function') cleanups.push(cleanup); return cleanup; },
+    on(event, handler) { if (event === 'agent/status') statusHandlers.push(handler); return () => {}; },
     webServer: { register(route) { routes.set(route.path, route); return () => {}; } },
     agents: { get(id) { return id === 'sess-test' ? fakeAgent : null; } },
     sessions: { async flush() { return true; } },
@@ -85,9 +128,30 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   teach.apply({
     ...scope,
     effect(fn) { return fn(); },
-    on() { return () => {}; },
     inject(_deps, fn) { fn(scope); },
   });
+  // Concurrent/interleaved agents: each agent owns its own open interval.
+  const realNow = Date.now;
+  let fakeNow = 1000000;
+  Date.now = () => fakeNow;
+  const emitStatus = (payload) => { for (const handler of statusHandlers) handler(payload); };
+  assert(statusHandlers.length > 0, 'agent/status handler was not registered');
+  try {
+    fs.rmSync(teach.timerPaths(teach.timerRoot()).busy, { force: true });
+    emitStatus({ agentId: 'agent-a', status: 'running' });
+    fakeNow = 2000000; emitStatus({ agentId: 'agent-b', status: 'running' });
+    fakeNow = 3000000; emitStatus({ agentId: 'agent-a', status: 'idle' });
+    fakeNow = 4000000;
+    let busyNow = teach.getBusy(fakeNow);
+    assert(busyNow.length === 1 && busyNow[0].start === 1000000 && busyNow[0].end === 4000000, 'agent A finishing must not close agent B interval: ' + JSON.stringify(busyNow));
+    fakeNow = 5000000; emitStatus({ agentId: 'agent-b', status: 'idle' });
+    busyNow = teach.getBusy(fakeNow);
+    assert(busyNow.length === 1 && busyNow[0].start === 1000000 && busyNow[0].end === 5000000, 'both agent intervals must be persisted and merged: ' + JSON.stringify(busyNow));
+    assert(teach.readBusy(teach.timerRoot(), fakeNow).length === 1, 'persisted busy file must not contain duplicate spans');
+  } finally {
+    Date.now = realNow;
+    for (const cleanup of cleanups) { try { cleanup(); } catch {} }
+  }
   const submitRoute = routes.get('/dsh-teaching/form-submit');
   assert(submitRoute && typeof submitRoute.handler === 'function', 'form-submit route not registered');
   async function postAnswer(payload) {
@@ -119,7 +183,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   assert(admittedCalls.length === 1, 'text-only submit must not call attachment store');
   assert(delivered.length === 2 && delivered[1].content.length === 1 && delivered[1].content[0].type === 'text' && delivered[1].content[0].text.includes('作答：x(n)'), 'text-only answer not delivered');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.5.5', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.6.0', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -128,7 +192,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.5.5', 'package version');
+assert(pkg.version === '0.6.0', 'package version');
 // DSH 0.4.1+ resolves preset plugins relative to the profile directory when bundle
 // patches are merged. Every entry in the root patch must therefore be a stable
 // package export, never a ./ relative path.
@@ -161,7 +225,7 @@ const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.5.5', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.6.0', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');
@@ -212,17 +276,22 @@ assert(promptNow.includes('Math layout (textbook style)') && promptNow.includes(
 assert(fs.readFileSync(path.join(root, 'packages/rich-content/index.js'), 'utf8').includes('公式排版按教材') && fs.readFileSync(path.join(root, 'packages/teaching/index.js'), 'utf8').includes('公式按教材排版'), 'teaching prompts must require textbook math layout');
 const richContentNow = fs.readFileSync(path.join(root, 'packages/rich-content/client.js'), 'utf8');
 assert(richContentNow.includes('.ru-math-display { display: block; max-width: 100%; margin: 10px 0; overflow-x: auto; overflow-y: hidden; }') && richContentNow.includes('.ru-math-display .katex-display { margin: 0; }'), 'rich-content must give display math its own block space');
-const mathHelperOf = (s) => { const a = s.indexOf('const AM_GREEK ='); const b = s.indexOf('function MathText(props) {', a); return a >= 0 && b > a ? s.slice(a, b) : ''; };
+const mathHelperOf = (s) => { const a = s.indexOf('const AM_GREEK ='); const b = s.indexOf('function MathText(props) {', a); return a >= 0 && b > a ? s.slice(a, b).replace(/\r\n/g, '\n') : ''; };
 const teachingClientNow = fs.readFileSync(path.join(root, 'packages/teaching/client.js'), 'utf8');
 assert(mathHelperOf(richContentNow) && mathHelperOf(teachingClientNow) === mathHelperOf(richContentNow), 'teaching and rich-content bare-math helpers must stay identical');
 const richContentHostNow = fs.readFileSync(path.join(root, 'packages/rich-content/index.js'), 'utf8');
+assert(teachingClientNow.includes('function quizContentHash(questions)') && teachingClientNow.includes('function quizStoreKey(sessionId, title, questions, instanceKey)') && teachingClientNow.includes("'dsh-teaching:quiz:v3:'") && teachingClientNow.includes('data-chat-flow-key') && !teachingClientNow.includes("'dsh-teaching:quiz:v1:'"), 'quiz storage key must include a content hash');
+assert(teachingClientNow.includes('function imageRoomFor(images, reservations, qid)') && teachingClientNow.includes('重试发送') && teachingClientNow.includes('发送中…') && teachingClientNow.includes('整个表单最多上传 ') && teachingClientNow.includes('sendingRef'), 'answer form must enforce the whole-form image cap and allow retrying a failed send');
+assert(teachingClientNow.includes('__test: { quizStoreKey, quizContentHash, stableTextHash, imageRoomFor, MAX_Q_IMAGES, MAX_FORM_IMAGES }'), 'teaching client must expose its pure helpers for behavior tests');
+const serverImageCap = Number((fs.readFileSync(path.join(root, 'packages/teaching/index.js'), 'utf8').match(/MAX_FORM_IMAGES = (\d+)/) || [])[1]);
+assert(Number((teachingClientNow.match(/const MAX_FORM_IMAGES = (\d+);/) || [])[1]) === 12 && serverImageCap === 12, 'client and server whole-form image caps must both be 12');
 assert(!richContentHostNow.includes('export async function searchImages'), 'unused searchImages export must be removed');
 const pkgNow = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(['test-rich-content-client.mjs', 'test-rich-content-host.mjs', 'test-composed-host.mjs'].every((f) => pkgNow.scripts.test.includes(f)), 'npm test must run the previously orphaned rich-content and composed host tests');
 const readmeNow = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-assert(readmeNow.includes('### 0.5.5 修复') && !/### 0\.[0-4]\.\d+|### 0\.5\.[1234]/.test(readmeNow) && !readmeNow.includes('v0.4.2`'), 'README must keep only the latest update section');
+assert(readmeNow.includes('### 0.6.0 修复') && !/### 0\.[0-5]\.\d+/.test(readmeNow) && !readmeNow.includes('v0.4.2`') && !readmeNow.includes('v0.5.5`'), 'README must keep only the latest 0.6.0 update section');
 const changelogNow = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-assert(changelogNow.includes('## 0.5.5') && changelogNow.includes('## 0.5.4') && changelogNow.includes('## 0.5.3') && changelogNow.includes('## 0.5.2') && changelogNow.includes('## 0.5.1') && changelogNow.includes('## 0.5.0'), 'CHANGELOG must retain history and add 0.5.5');
+assert(changelogNow.includes('## 0.6.0') && changelogNow.includes('## 0.5.5') && changelogNow.includes('## 0.5.4') && changelogNow.includes('## 0.5.3') && changelogNow.includes('## 0.5.2') && changelogNow.includes('## 0.5.1') && changelogNow.includes('## 0.5.0'), 'CHANGELOG must retain history and add 0.6.0');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-teaching-verify-'));
 try {
   const env = { ...process.env, DSH_TEACHING_VERIFY_CHILD: '1', USERPROFILE: tmp, HOME: tmp, APPDATA: path.join(tmp, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(tmp, 'AppData', 'Local') };

@@ -901,7 +901,7 @@ function amAutoMathText(input) {
         Component.displayName = 'RichContentFence_' + lang;
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({ name: 'conversation.chat.markdown.fence', key: lang, id, order: 120 }, Component));
       }
-  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.5', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
+  try { window.__DSH_RICH_CONTENT__ = { version: '0.6.0', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
     return { inject: ['slots'], apply, __test: {

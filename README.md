@@ -2,16 +2,19 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.5.5**
+- 当前版本：**0.6.0**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
 
-### 0.5.5 修复
-- 公式按教材排版：短式保持行内，含分式、求和/积分、矩阵或等式链的公式用独立 `$$...$$` 显示块（前后空行，多行推导用 `aligned`/`gathered`）；行间公式获得独立块外边距与横向滚动空间。
-- 历史随堂表单折叠后不再显示「展开」按钮：点击折叠卡片本身即可展开，聚焦后按 Enter/空格也可展开；「收起」按钮仍保留在展开状态的卡片底部。
-- 清理富内容客户端里不再调用的旧数学解析函数，两套转义归一化合并为一份，并保留 `aligned`/`gathered` 等数学环境内的 `\\` 换行。
+### 0.6.0 修复
+- 统一图片 URL 校验：`rich-ui` 的宿主与客户端只额外放行 `web_image_search` 生成的严格同源代理路径 `/dsh-rich-content/image?id=<32位hex>`，搜图结果可直接用于 `rich-ui` 的 `image`/`image-group` 与 `img`/`gallery`；其它相对路径与危险协议仍被拒绝。
+- 计时器按 Agent 独立记录忙碌区间，并对重叠/相邻区间取并集，多个 Agent 或交错状态不再把 AI 时间算进学习用时；清理了未使用的 `getBusySince` 参数与导出。
+- 学习进度统一口径：完成章节按计划行全部完成去重统计，`total` 与 `completedCount` 一致；重写时间表时按「章节+标题」保留已完成行的 `done`/`doneAt`，不再把已完成章节打回未完成。
+- 随堂答题记录改用「题目内容哈希 + 聊天消息实例」作为存储键的一部分，同标题同题数或原样重发的新表单都不会继承旧答案和已提交状态，刷新同一张卡仍保留自己的作答。
+- 表单作答图片增加整单 12 张上限（仍保留每题 8 张），并在界面显示已用数量；发送中防止重复提交，发送失败保留作答与图片并提供「重试发送」，不再只能清空重来。
+- 保留初始化提示与空表单流程不变；新增校验器、计时器、进度、答题存储键与图片配额的行为测试。
 
 ## 安装与升级
 
@@ -100,6 +103,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.5` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.5` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.6.0` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.6.0` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。

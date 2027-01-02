@@ -169,12 +169,38 @@ function normalizeExamPapers(input) {
     };
   }).filter(Boolean).slice(0, 100);
 }
+function timetableChapter(it) {
+  return String((it && (it.chapter || it.title)) || '').trim();
+}
+function timetableIdentity(it) {
+  return (String((it && it.chapter) || '').trim() + '\u0000' + String((it && it.title) || '').trim()).replace(/^\u0000|\u0000$/g, '');
+}
+function preserveTimetableDone(previous, next) {
+  const doneAtByKey = new Map();
+  for (const it of Array.isArray(previous) ? previous : []) if (it && it.done) doneAtByKey.set(timetableIdentity(it), it.doneAt || '');
+  for (const it of next) {
+    const key = timetableIdentity(it);
+    if (key && doneAtByKey.has(key)) { it.done = true; if (!it.doneAt) it.doneAt = doneAtByKey.get(key) || ''; }
+  }
+  return next;
+}
 function subjectProgress(subject) {
   const timetable = Array.isArray(subject.timetable) ? subject.timetable : [];
-  const doneFromPlan = timetable.filter((it) => it && it.done).map((it) => String(it.chapter || it.title || '').trim()).filter(Boolean);
+  const planned = new Map();
+  for (const it of timetable) {
+    if (!it) continue;
+    const chapter = timetableChapter(it);
+    if (!chapter) continue;
+    const group = planned.get(chapter) || { total: 0, done: 0 };
+    group.total += 1;
+    if (it.done) group.done += 1;
+    planned.set(chapter, group);
+  }
+  const doneFromPlan = Array.from(planned.entries()).filter(([, g]) => g.total > 0 && g.done === g.total).map(([chapter]) => chapter);
   const completed = Array.from(new Set([...(Array.isArray(subject.completedChapters) ? subject.completedChapters : []), ...doneFromPlan].map((x) => String(x).trim()).filter(Boolean)));
   const declaredTotal = Number.isFinite(Number(subject.totalChapters)) && Number(subject.totalChapters) > 0 ? Math.floor(Number(subject.totalChapters)) : 0;
-  const total = declaredTotal || Math.max(timetable.length, completed.length);
+  const externalCompleted = completed.filter((chapter) => !planned.has(chapter)).length;
+  const total = Math.max(declaredTotal, planned.size + externalCompleted);
   const percent = total > 0 ? Math.min(100, Math.round((completed.length / total) * 100)) : 0;
   const nextItem = timetable.find((it) => it && !it.done) || null;
   const today = new Date().toISOString().slice(0, 10);
@@ -349,13 +375,9 @@ function subjectAction(args) {
     }
     if (args.textbook !== undefined) subject.textbook = normalizeTextbook(args.textbook);
     if (args.examPapers !== undefined) subject.examPapers = normalizeExamPapers(args.examPapers);
-    if (args.timetable !== undefined) subject.timetable = normalizeTimetable(args.timetable);
+    if (args.timetable !== undefined) subject.timetable = preserveTimetableDone(subject.timetable, normalizeTimetable(args.timetable));
     if (args.totalChapters !== undefined) subject.totalChapters = Number.isFinite(Number(args.totalChapters)) ? Math.max(0, Math.floor(Number(args.totalChapters))) : subject.totalChapters;
     if (Array.isArray(args.completedChapters)) subject.completedChapters = args.completedChapters.map((x) => cleanText(x, 80)).filter(Boolean);
-    if (Array.isArray(subject.timetable)) {
-      const doneFromPlan = subject.timetable.filter((it) => it && it.done).map((it) => String(it.chapter || it.title || '').trim()).filter(Boolean);
-      subject.completedChapters = Array.from(new Set([...(Array.isArray(subject.completedChapters) ? subject.completedChapters : []), ...doneFromPlan]));
-    }
     subject.updatedAt = isoNow();
     subject.progress = subjectProgress(subject);
     syncSubjectMemory(root, subject);
@@ -480,9 +502,23 @@ function readBusy(root, now) {
   intervals = intervals.filter((b) => b && Number.isFinite(b.start) && now - b.start < 16 * 86400000);
   return intervals;
 }
+function mergeIntervals(intervals) {
+  const clean = [];
+  for (const b of Array.isArray(intervals) ? intervals : []) {
+    if (b && Number.isFinite(b.start) && Number.isFinite(b.end) && b.end > b.start) clean.push({ start: b.start, end: b.end });
+  }
+  clean.sort((a, b) => a.start - b.start || a.end - b.end);
+  const merged = [];
+  for (const b of clean) {
+    const last = merged[merged.length - 1];
+    if (last && b.start <= last.end) { if (b.end > last.end) last.end = b.end; }
+    else merged.push(b);
+  }
+  return merged;
+}
 function overlapMs(start, end, intervals) {
   let total = 0;
-  for (const b of intervals) {
+  for (const b of mergeIntervals(intervals)) {
     const s = Math.max(start, b.start);
     const e = Math.min(end, b.end);
     if (e > s) total += e - s;
@@ -546,7 +582,7 @@ function publicTimer(root, state, now, busy) {
   const pending = state.pendingAutoStart && state.pendingAutoStart.token ? state.pendingAutoStart : null;
   return { mode: state.mode, status: state.status, targetMs: state.targetMs, baseElapsedMs: Math.max(0, Number(state.elapsedMs) || 0), elapsedMs, remainingMs, overtime: Boolean(state.overtime), expired: state.mode === 'countdown' && elapsedMs >= (Number(state.targetMs) || 0), overtimeMs, startedAt: state.startedAt, subjectId: state.subjectId || null, subjectName: state.subjectName || timerSubjectName(root, state.subjectId), excludeAgent: Boolean(state.excludeAgent), busyNow, activeBusyStart, busySpans, pendingStart: Boolean(pending), pendingToken: pending ? pending.token : null, pendingAt: pending ? (pending.at || null) : null, pendingBreakdown: pending && pending.breakdown ? pending.breakdown : null, lastAutoStartToken: state.lastAutoStartToken || null, lastAutoStartAt: state.lastAutoStartAt || null, now };
 }
-function timerMutation(root, body, getBusy, onBusyChange) {
+function timerMutation(root, body, getBusy) {
   const now = Date.now();
   const busy = getBusy(now);
   const state = readTimer(root);
@@ -779,10 +815,10 @@ function timerControlAction(args, exec) {
     const t = publicTimer(root, state, Date.now(), getBusy(Date.now()));
     return { ok: true, action: 'scheduled', scheduled: true, startsWhen: '本轮助手回答结束的那一瞬间', ...(plan ? { breakdown: plan } : {}), note: '计时尚未开始：先在回答中说明将开始多久的倒计时；本轮回答停止时系统会自动启动计时并播放启动动画。', timer: t, statusText: timerStatusText(root) };
   }
-  if (action === 'set_overtime') { if (a.overtime === undefined) throw new Error('set_overtime 需要 overtime: true/false'); timerMutation(root, { action: 'config', overtime: Boolean(a.overtime) }, getBusy, getBusySince); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
-  if (action === 'pause') { timerMutation(root, { action: 'pause' }, getBusy, getBusySince); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
-  if (action === 'resume') { timerMutation(root, { action: 'start' }, getBusy, getBusySince); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
-  if (action === 'reset') { timerMutation(root, { action: 'reset' }, getBusy, getBusySince); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
+  if (action === 'set_overtime') { if (a.overtime === undefined) throw new Error('set_overtime 需要 overtime: true/false'); timerMutation(root, { action: 'config', overtime: Boolean(a.overtime) }, getBusy); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
+  if (action === 'pause') { timerMutation(root, { action: 'pause' }, getBusy); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
+  if (action === 'resume') { timerMutation(root, { action: 'start' }, getBusy); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
+  if (action === 'reset') { timerMutation(root, { action: 'reset' }, getBusy); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
   if (action === 'cancel_start') { clearPendingAutoStart(root, agentId); return { ok: true, action, timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) }; }
   if (action === 'status') return { ok: true, action, initialized: isInitialized(), timer: publicTimer(root, readTimer(root), now, getBusy(now)), statusText: timerStatusText(root) };
   throw new Error('未知计时器控制操作：' + action);
@@ -931,28 +967,32 @@ function makePrompt(cfg) {
   return base + tools + '\n\n### 学习目录（已初始化）\n根目录：' + cfg.root + '\n用 teach_* 读写学习数据；不要重复初始化或读取初始化说明。';
 }
 
-let busySince = null;
+const busySince = new Map();
 let busyHook = null;
-function getBusySince() { return busySince; }
 function normalizeStatus(payload) {
   if (!payload) return '';
   if (typeof payload === 'string') return payload;
   return String(payload.status || payload.state || payload.phase || (payload.agent && payload.agent.status) || '');
+}
+function busyAgentKey(payload) {
+  if (!payload || typeof payload !== 'object') return 'default';
+  const id = payload.agentId != null ? payload.agentId : payload.agent && payload.agent.id != null ? payload.agent.id : payload.sessionId != null ? payload.sessionId : payload.id;
+  return id != null && String(id) ? String(id) : 'default';
 }
 function persistBusy(root, from, to) {
   if (!root || !(to > from)) return;
   const paths = timerPaths(root);
   safeMkdir(paths.dir);
   const data = readJson(paths.busy, { intervals: [] });
-  const intervals = (Array.isArray(data.intervals) ? data.intervals : []).filter((b) => b && b.end && to - b.end < 16 * 86400000);
-  intervals.push({ start: from, end: to });
+  const kept = (Array.isArray(data.intervals) ? data.intervals : []).filter((b) => b && Number.isFinite(b.end) && to - b.end < 16 * 86400000);
+  const intervals = mergeIntervals([...kept, { start: from, end: to }]);
   writeJson(paths.busy, { intervals: intervals.slice(-2000) });
 }
 function getBusy(now) {
   const root = timerRoot();
   const intervals = readBusy(root, now);
-  if (busySince != null) intervals.push({ start: busySince, end: now });
-  return intervals;
+  for (const since of busySince.values()) if (since != null && now > since) intervals.push({ start: since, end: now });
+  return mergeIntervals(intervals);
 }
 
 function sendJson(res, status, value) {
@@ -1030,19 +1070,36 @@ export function apply(ctx) {
   ctx.effect(() => {
     const off = ctx.on('agent/status', (payload) => {
       const status = normalizeStatus(payload).toLowerCase();
+      const key = busyAgentKey(payload);
       if (status === 'running' || status === 'busy' || status === 'thinking') {
-        if (busySince == null) { busySince = Date.now(); busyHook = setInterval(() => {
-          const root = timerRoot();
-          if (busySince != null && Date.now() - busySince > 15 * 60000) { persistBusy(root, busySince, Date.now()); busySince = Date.now(); }
-        }, 60000); if (busyHook.unref) busyHook.unref(); }
+        if (!busySince.has(key)) busySince.set(key, Date.now());
+        if (!busyHook) {
+          busyHook = setInterval(() => {
+            const root = timerRoot();
+            const now = Date.now();
+            let changed = false;
+            for (const [id, since] of busySince) if (now - since > 15 * 60000) { persistBusy(root, since, now); busySince.set(id, now); changed = true; }
+            if (changed) writeJson(timerPaths(root).busy, { intervals: getBusy(now).slice(-2000) });
+          }, 60000);
+          if (busyHook.unref) busyHook.unref();
+        }
       } else if (status === 'idle' || status === 'error' || status === 'stopped' || status === 'aborted') {
-        const root = timerRoot();
-        if (busySince != null) persistBusy(root, busySince, Date.now());
-        busySince = null;
-        if (busyHook) { clearInterval(busyHook); busyHook = null; }
+        const since = busySince.get(key);
+        if (since != null) persistBusy(timerRoot(), since, Date.now());
+        busySince.delete(key);
+        if (!busySince.size && busyHook) { clearInterval(busyHook); busyHook = null; }
       }
     });
-    return () => { if (typeof off === 'function') off(); if (busyHook) { clearInterval(busyHook); busyHook = null; } };
+    return () => {
+      if (typeof off === 'function') off();
+      if (busyHook) { clearInterval(busyHook); busyHook = null; }
+      if (busySince.size) {
+        const root = timerRoot();
+        const now = Date.now();
+        for (const since of busySince.values()) persistBusy(root, since, now);
+        busySince.clear();
+      }
+    };
   }, 'teaching: busy tracker');
   ctx.inject(['webServer'], (scope) => scope.effect(() => scope.webServer.register({
     kind: 'exact', path: '/dsh-teaching/state',
@@ -1063,7 +1120,7 @@ export function apply(ctx) {
         if (req.method !== 'POST') { sendJson(res, 405, { ok: false, error: 'POST only' }); return; }
         const body = await readBody(req);
         if (!isInitialized() && body && Object.prototype.hasOwnProperty.call(body, 'subjectId')) body.subjectId = null;
-        const timer = timerMutation(timerRoot(), body, getBusy, getBusySince);
+        const timer = timerMutation(timerRoot(), body, getBusy);
         sendJson(res, 200, { ok: true, timer, now: Date.now() });
       } catch (err) { sendJson(res, 400, { ok: false, error: String(err && err.message ? err.message : err) }); }
     },
@@ -1136,7 +1193,7 @@ export {
   timerPaths, timerRoot, readTimer, writeTimer, publicTimer, timerMutation, timerRead,
   scheduleAutoStart, flushPendingStart, clearPendingAutoStart, formatDuration, fmtHMS,
   timerStatusText, timerReminderText, timerControlAction, toolText, TOOL_DEFS, makePrompt,
-  getBusy, getBusySince, normalizeStatus, persistBusy, readBusy,
+  getBusy, normalizeStatus, persistBusy, readBusy,
   normalizeTextbook, normalizeExamPapers, normalizeTimetable, subjectProgress, workloadSummary, syncSubjectMemory, activeSubject, studyProgressText,
   formUploadRoot, saveFormAttachments, makeUserMessage, MAX_FORM_IMAGES, MAX_FORM_IMAGE_BYTES,
 };

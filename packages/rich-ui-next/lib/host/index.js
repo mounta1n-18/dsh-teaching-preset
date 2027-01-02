@@ -66,8 +66,13 @@ function assertSafeKey(key2, path) {
   if (!SAFE_IDENT_RE.test(key2) || forbidden.has(key2) || sensitive.test(key2))
     fail(path ? `${path}: Unsafe key: ${key2}` : `Unsafe key: ${key2}`);
 }
+const RICH_IMAGE_PROXY_RE = /^\/dsh-rich-content\/image\?id=[0-9a-f]{32}$/;
+function isRichImageProxyUrl(value) {
+  return typeof value === "string" && RICH_IMAGE_PROXY_RE.test(value);
+}
 function assertSafeUrl(value, path) {
   const prefix = path ? `${path}: ` : "";
+  if (isRichImageProxyUrl(value)) return;
   if (value.length > 2048 || /[\u0000-\u0020\u007f]/.test(value))
     fail(`${prefix}Invalid URL`);
   let parsed;
@@ -2012,6 +2017,7 @@ export {
   buildSection,
   buildValidateTool,
   inject,
+  isRichImageProxyUrl,
   name,
   parseRichSpec,
   resolveSectionOrder

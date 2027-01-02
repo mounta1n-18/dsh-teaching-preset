@@ -17,7 +17,7 @@ import { join } from 'node:path'
 export const inject = ['systemPrompt']
 
 export const PLUGIN_NAME = 'dsh-teaching-preset/rich-content'
-export const PLUGIN_VERSION = '0.5.5'
+export const PLUGIN_VERSION = '0.6.0'
 export const FENCE_LANGS = ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']
 
 export const GUIDE = [
@@ -33,7 +33,7 @@ export const GUIDE = [
   '- ```callout：{"tone":"amber","title":"…","body":"…","bullets":["…"]}（提醒、易错点、直觉）。',
   '- ```knowledge：{"title":"…","cards":[{"title":"…","subtitle":"可选","tone":"blue","body":"…","sections":[{"title":"…","body":"…","bullets":["…"],"formula":"…"}],"pills":["…"],"footer":"…"}]}（多彩知识卡）。',
   '- ```svg：直接写带 viewBox 的完整 SVG，或 JSON {"svg":"<svg …>","title":"…","caption":"…","pills":[{"text":"…","tone":"blue"}]}；浅底深字、明确色块，禁止 script/foreignObject/外链事件。用于示意图、坐标图、流程图。',
-  '- ```img：{"url":"https://…","alt":"…","caption":"…","source":"https://…"}；```gallery：{"title":"…","images":[{"url":"…","caption":"…"}]}。只放真实 http(s) 图并注明来源。',
+  '- ```img：{"url":"https://…","alt":"…","caption":"…","source":"https://…"}；```gallery：{"title":"…","images":[{"url":"…","caption":"…"}]}。只放真实 http(s) 图或 web_image_search 返回的同源代理路径（/dsh-rich-content/image?id=<32位十六进制>），并注明来源。',
   '- LaTeX 硬规则：所有数学公式都必须用 $...$（行内）或 $$...$$（独立）包裹，正文、表格、卡片、callout、标题、加粗文字一律如此；严禁裸公式或 Unicode 假 LaTeX（例如没有 $ 的 e^{jω}、ω=π、Σ_{n=0}^{N−1}）。写进 JSON 字符串时 LaTeX 反斜杠要双写（JSON 源：`$e^{j\\\\omega n}$`）；希腊字母、Unicode 运算符可以直接放在 $...$ 内，渲染器会自动转成 TeX。',
   '- 公式排版按教材：只有简单符号或短式留在句内用 $...$；含分式、求和/积分、矩阵、长等式链或一行放不下的公式，一律改成 $$...$$ 独立成段（前后留空行），一个推导步骤一个显示块；多行推导用 aligned/gathered 环境分行。不要把整串推导或中文解释塞进行内公式，也不要让一条长公式硬折行；中文说明写在数学环境外。',
   '配图：概念直观化、实物装置、地图、人物/历史图、流程示意等需要时，主动调用 web_image_search 取真实 URL，优先用 rich-ui 的 image / image-group 或 ```img/```gallery 带说明与来源展示；不要只贴一张裸 Markdown 图片，没有合适图片就改用 svg 自绘，不编造 URL。',
@@ -198,7 +198,7 @@ export async function searchCommons(q, count = 6, fetchImpl = fetch) {
   const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=' + limit + '&gsrsearch=' + encodeURIComponent(q) + '&prop=imageinfo&iiprop=url&iiurlwidth=1200'
   const res = await fetchImpl(api, {
     signal: AbortSignal.timeout(12000),
-    headers: { 'user-agent': 'dsh-teaching-preset/0.5.5 (image search fallback)' },
+    headers: { 'user-agent': 'dsh-teaching-preset/0.6.0 (image search fallback)' },
   })
   if (!res.ok) throw new Error('commons status ' + res.status)
   const data = await res.json()
@@ -430,7 +430,7 @@ export function apply(ctx) {
         toolCtx.tools.register({
           name: 'web_image_search',
           description:
-            '联网搜索图片，宿主端逐张验证并缓存可显示的图片，返回同源 url（可直接用于 Markdown 图片 ![](url)、```img 或 ```gallery）、缩略图、标题与来源页 original/source。按需主动调用，无需用户明确要求：教学示意图、实物/装置、历史照片、地图、图表、概念可视化等场景都适合。返回的 url 不要改写为 original。',
+            '联网搜索图片，宿主端逐张验证并缓存可显示的图片，返回同源图片代理 url（/dsh-rich-content/image?id=<32位十六进制>，可直接用于 rich-ui 的 image / image-group 与 ```img/```gallery）、缩略图、标题与来源页 original/source。按需主动调用，无需用户明确要求：教学示意图、实物/装置、历史照片、地图、图表、概念可视化等场景都适合。返回的 url 不要改写为 original。',
           parameters: {
             type: 'object',
             properties: {
@@ -451,7 +451,7 @@ export function apply(ctx) {
                   items: {
                     type: 'object',
                     properties: {
-                      url: { type: 'string', description: '同源可显示地址，直接放入 Markdown 或 img/gallery 围栏' },
+                      url: { type: 'string', description: '同源图片代理路径，可直接放入 rich-ui image/image-group 或 img/gallery 围栏' },
                       original: { type: 'string', description: '原图地址（仅作溯源，可能防盗链）' },
                       thumbnail: { type: 'string' },
                       title: { type: 'string' },

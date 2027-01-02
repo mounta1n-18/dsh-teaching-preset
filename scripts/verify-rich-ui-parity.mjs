@@ -29,6 +29,29 @@ assert.equal(nakedMath.valid, false, 'validator must reject undelimited pseudo-L
 assert.match(nakedMath.error, /裸公式/);
 const wrappedMath = await validator.execute({ document: JSON.stringify({ version: 1, title: '公式', nodes: [{ type: 'text', content: '$H(e^{j\\omega})=\\Sigma_{n=0}^{N-1}h(n)e^{-j\\omega n}$' }] }) }, {});
 assert.equal(wrappedMath.valid, true, 'validator must accept properly delimited math');
+// v0.6.0: web_image_search returns same-origin proxy URLs; only the exact proxy shape is allowed in addition to http(s).
+assert.equal(typeof host.isRichImageProxyUrl, 'function', 'host must export the rich image proxy URL predicate');
+const proxyId = '0123456789abcdef0123456789abcdef';
+const proxyUrl = '/dsh-rich-content/image?id=' + proxyId;
+const imageDoc = (src) => JSON.stringify({ version: 1, nodes: [{ type: 'image', src, alt: '答题图' }] });
+const proxyValid = await validator.execute({ document: imageDoc(proxyUrl) }, {});
+assert.equal(proxyValid.valid, true, 'validator must accept the /dsh-rich-content/image proxy URL: ' + proxyValid.error);
+for (const badUrl of [
+  '/dsh-rich-content/image?id=../x',
+  '/dsh-rich-content/image?id=' + '0123456789abcdef',
+  '/dsh-rich-content/image?id=' + 'g'.repeat(32),
+  '/dsh-rich-content/image?id=' + proxyId + '&x=1',
+  '/dsh-rich-content/other?id=' + proxyId,
+  '/other.png',
+  '//example.com/a.png',
+  'ftp://example.com/a.png',
+  'https://user:pass@example.com/a.png',
+]) {
+  const rejected = await validator.execute({ document: imageDoc(badUrl) }, {});
+  assert.equal(rejected.valid, false, 'validator must reject non-whitelisted URL: ' + badUrl);
+}
+assert.equal(host.isRichImageProxyUrl(proxyUrl), true);
+assert.equal(host.isRichImageProxyUrl('/dsh-rich-content/image?id=../x'), false);
 // Cordis throws on reading a service that was not injected. apply() used to touch ctx.tools
 // before inject(['tools']) resolved, aborting before the validator or fence prompt registered.
 let registeredValidator = null;
@@ -86,7 +109,11 @@ assert.ok(autoMath.includes('$H(\\pi)=\\Sigma(-1)^{n}h(n)$'), 'naked Unicode mat
 assert.equal(ruTest.amAutoMathText('merge state_key 字段'), 'merge state_key 字段');
 assert.equal(ruTest.amAutoMathText('速度 v = d/t 很重要'), '速度 $v = d/t$ 很重要');
 assert.equal(ruTest.amMathTex('\\begin{aligned}a&=b\\\\Omega&=c\\end{aligned}'), '\\begin{aligned}a&=b\\\\Omega&=c\\end{aligned}');
+assert.equal(typeof ruTest.isRichImageProxyUrl, 'function', 'rich-ui client must expose the same proxy URL predicate');
+assert.equal(ruTest.isRichImageProxyUrl(proxyUrl), true, 'client must accept the exact proxy URL');
+for (const badUrl of ['/dsh-rich-content/image?id=../x', '/other.png', 'https://user:pass@example.com/a.png', 'ftp://example.com/a.png']) assert.equal(ruTest.isRichImageProxyUrl(badUrl), false, 'client proxy predicate must reject ' + badUrl);
 const richUiClientSource = fs.readFileSync(path.join(root, 'packages/rich-ui-next/lib/host/client.js'), 'utf8');
+assert.ok(richUiClientSource.includes('function isRichImageProxyUrl(t)') && richUiClientSource.includes('if(isRichImageProxyUrl(t))return;'), 'client URL validation must short-circuit only for the proxy predicate');
 for (const marker of ['RuMarkdownText', 'ru-th-label",children:s.jsx(Re,{text:String(N.label??"")})', 'ru-callout-title",children:s.jsx(Re,{text:String(p.title??"")})', 's.jsx(Re,{text:String(w.text??"")})']) assert.ok(richUiClientSource.includes(marker), 'rich-ui raw text must render through Markdown/math: ' + marker);
 for (const name of ['apply', 'inject', 'installDomRenderer', 'parseFence', 'parseFenceResult']) assert.ok(name in richUi, 'missing client export ' + name);
 const parsed = richUi.parseFence(demoText);

@@ -649,8 +649,19 @@ function amAutoMathText(input) {
       const s = String(value == null ? '' : value).trim();
       return s || '（未作答）';
     }
+    const MAX_Q_IMAGES = 8;
+    const MAX_FORM_IMAGES = 12;
+    const MAX_IMG_BYTES = 12 * 1024 * 1024;
+    function imageRoomFor(images, reservations, qid) {
+      const totalExisting = Object.values(images || {}).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0);
+      const totalReserved = Object.values(reservations || {}).reduce((n, v) => n + (Number(v) > 0 ? Number(v) : 0), 0);
+      const qExisting = (images && Array.isArray(images[qid]) ? images[qid].length : 0) + (Number(reservations && reservations[qid]) > 0 ? Number(reservations[qid]) : 0);
+      const roomQ = Math.max(0, MAX_Q_IMAGES - qExisting);
+      const roomAll = Math.max(0, MAX_FORM_IMAGES - totalExisting - totalReserved);
+      return { room: Math.min(roomQ, roomAll), roomQ, roomAll };
+    }
     function AnswerComposer(props) {
-      const { q, text, images, submitted, busy, dragOver, notice, onText, onFiles, onRemove, onDragEnter, onDragLeave, onDrop } = props;
+      const { q, text, images, submitted, busy, dragOver, notice, onText, onFiles, onRemove, onDragEnter, onDragLeave, onDrop, imageTotal } = props;
       const taRef = useRef(null);
       const lines = String(text || '').split('\n');
       const rows = Math.max(1, lines.length);
@@ -692,7 +703,7 @@ function amAutoMathText(input) {
             ref: taRef, className: 'tch-compose-input', rows: 1, value: text == null ? '' : text, readOnly: submitted, placeholder,
             onChange: (e) => { if (!submitted) onText(e.target.value); }, onPaste
           }),
-          !submitted ? h('label', { className: 'tch-compose-add', title: '添加图片（也可以直接拖入或粘贴）', 'aria-label': '添加图片' },
+          !submitted ? h('label', { className: 'tch-compose-add', title: '添加图片（每题最多 ' + MAX_Q_IMAGES + ' 张，整个表单最多 ' + MAX_FORM_IMAGES + ' 张）', 'aria-label': '添加图片' },
             busy ? '…' : '＋',
             h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/bmp', multiple: true, style: { display: 'none' }, onChange: (e) => { const f = e.target.files; onFiles(f); e.target.value = ''; } })
           ) : null
@@ -701,6 +712,7 @@ function amAutoMathText(input) {
           h('img', { src: im.thumb, alt: im.name || ('作答图片 ' + (ii + 1)) }),
           !submitted ? h('button', { type: 'button', className: 'tch-thumb-x', 'aria-label': '移除 ' + (im.name || '图片'), onClick: () => onRemove(im.id) }, '×') : null
         ))) : null,
+        imageTotal > 0 ? h('div', { className: 'tch-muted', style: { fontSize: 11.5, marginTop: 4 } }, '整个表单图片 ' + imageTotal + '/' + MAX_FORM_IMAGES + ' 张（每题最多 ' + MAX_Q_IMAGES + ' 张）') : null,
         notice ? h('div', { className: 'tch-drop-err' }, notice) : null
       );
     }
@@ -737,6 +749,23 @@ function amAutoMathText(input) {
       return null;
     }
 
+    function stableTextHash(text) {
+      let h1 = 0x811c9dc5;
+      let h2 = 0x9e3779b9;
+      for (let i = 0; i < text.length; i += 1) {
+        const c = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 16777619);
+        h2 = Math.imul(h2 ^ c, 2246822519);
+      }
+      return (h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0');
+    }
+    function quizContentHash(questions) {
+      return stableTextHash(JSON.stringify(questions.map((q) => [q.id, q.type, q.question, q.options, q.customLabel, q.answer, q.explanation, q.steps, q.source, q.points])));
+    }
+    function quizStoreKey(sessionId, title, questions, instanceKey) {
+      return 'dsh-teaching:quiz:v3:' + String(sessionId || '') + ':' + String(title || '') + ':' + questions.length + ':' + quizContentHash(questions) + ':' + (instanceKey ? stableTextHash(String(instanceKey)) : 'base');
+    }
+
     function QuizBody(props) {
       const raw = props.raw;
       const normalized = useMemo(() => {
@@ -745,7 +774,7 @@ function amAutoMathText(input) {
         return { title: String(raw.title || '随堂练习'), questions: qs.map(normalizeQuestion), sendToAgent: !localOnly, intro: String(raw.intro || ''), pass: Number(raw.pass) };
       }, [raw]);
       const questions = normalized.questions;
-      const storeKey = 'dsh-teaching:quiz:v1:' + String(props.sessionId || '') + ':' + normalized.title + ':' + questions.length;
+      const storeKey = quizStoreKey(props.sessionId, normalized.title, questions, props.instanceKey);
       const savedState = (() => { try { return JSON.parse(localStorage.getItem(storeKey) || 'null'); } catch { return null; } })();
       const [answers, setAnswers] = useState(() => savedState && savedState.answers ? savedState.answers : {});
       const [notes, setNotes] = useState(() => {
@@ -761,6 +790,8 @@ function amAutoMathText(input) {
       });
       const [submitted, setSubmitted] = useState(() => Boolean(savedState && savedState.submitted));
       const [images, setImages] = useState(() => savedState && savedState.images && typeof savedState.images === 'object' ? savedState.images : {});
+      const imagesRef = useRef(images);
+      const imageReservationsRef = useRef({});
       const [collapsed, setCollapsed] = useState(false);
       const rootRef = useRef(null);
       const originalsRef = useRef(new Map());
@@ -768,12 +799,15 @@ function amAutoMathText(input) {
       const [busyQ, setBusyQ] = useState(null);
       const [imgNotice, setImgNotice] = useState({});
       const [sent, setSent] = useState(false);
+      const [sending, setSending] = useState(false);
+      const sendingRef = useRef(false);
       const [sendError, setSendError] = useState(false);
       useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify({ answers, submitted, images, notes })); } catch {} }, [answers, submitted, images, notes, storeKey]);
       const results = questions.map((q) => graded(q, answers[q.id]));
       const autoCount = results.filter((r) => r.correct !== null).length;
       const correctCount = results.filter((r) => r.correct === true).length;
       const wrongCount = results.filter((r) => r.correct === false).length;
+      const totalImages = Object.values(images).reduce((n, arr) => n + (Array.isArray(arr) ? arr.length : 0), 0);
 
       const setAnswer = (q, value) => setAnswers((prev) => ({ ...prev, [q.id]: value }));
       const setNote = (q, value) => {
@@ -781,8 +815,6 @@ function amAutoMathText(input) {
         if (q.type === 'fill' || q.type === 'text') setAnswer(q, value);
         else if (q.type === 'combo' && answers[q.id] && typeof answers[q.id] === 'object' && answers[q.id].choice === q.options.length) setAnswer(q, { choice: q.options.length, text: value });
       };
-      const MAX_Q_IMAGES = 8;
-      const MAX_IMG_BYTES = 12 * 1024 * 1024;
       const renderImage = (file, maxSide, quality) => new Promise((resolve, reject) => {
         if (!file || !/^image\/(png|jpeg|jpg|webp|gif|bmp)$/i.test(file.type || '')) { reject(new Error('只支持 PNG / JPEG / WebP / GIF / BMP 图片')); return; }
         if (file.size > MAX_IMG_BYTES) { reject(new Error('单张图片不能超过 12 MB')); return; }
@@ -807,74 +839,97 @@ function amAutoMathText(input) {
         };
         reader.readAsDataURL(file);
       });
+      const commitImages = (next) => { imagesRef.current = next; setImages(next); };
       const addImages = async (q, fileList) => {
         const files = Array.from(fileList || []);
         if (!files.length || submitted) return;
-        const curCount = (images[q.id] || []).length;
-        const room = Math.max(0, MAX_Q_IMAGES - curCount);
-        if (!room) { setImgNotice((p) => ({ ...p, [q.id]: '每题最多拖入 ' + MAX_Q_IMAGES + ' 张图片' })); return; }
-        const accepted = files.slice(0, room);
-        setBusyQ(q.id); setImgNotice((p) => ({ ...p, [q.id]: files.length > room ? '每题最多 ' + MAX_Q_IMAGES + ' 张，仅保留前 ' + room + ' 张' : '' }));
-        const added = [];
-        for (const f of accepted) {
-          try {
-            const thumb = await renderImage(f, 360, 0.72);
-            const original = await renderImage(f, 1400, 0.86);
-            const id = 'img-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-            originalsRef.current.set(id, { dataUrl: original, name: String(f.name || 'image.jpg').slice(0, 120) });
-            added.push({ id, name: String(f.name || 'image.jpg').slice(0, 120), type: 'image/jpeg', thumb, size: f.size });
-          } catch (err) { setImgNotice((p) => ({ ...p, [q.id]: String(err && err.message ? err.message : err) })); }
+        const { room, roomQ, roomAll } = imageRoomFor(imagesRef.current, imageReservationsRef.current, q.id);
+        if (!room) {
+          setImgNotice((p) => ({ ...p, [q.id]: roomQ <= roomAll ? '每题最多拖入 ' + MAX_Q_IMAGES + ' 张图片' : '整个表单最多上传 ' + MAX_FORM_IMAGES + ' 张图片' }));
+          return;
         }
-        if (added.length) setImages((prev) => ({ ...prev, [q.id]: [...(prev[q.id] || []), ...added].slice(0, MAX_Q_IMAGES) }));
-        setBusyQ((cur) => cur === q.id ? null : cur);
+        const accepted = files.slice(0, room);
+        const cutoff = files.length > accepted.length ? (roomQ <= roomAll ? '每题最多 ' + MAX_Q_IMAGES + ' 张，仅保留前 ' + room + ' 张' : '整个表单最多 ' + MAX_FORM_IMAGES + ' 张，仅保留前 ' + room + ' 张') : '';
+        if (accepted.length) imageReservationsRef.current[q.id] = (Number(imageReservationsRef.current[q.id]) || 0) + accepted.length;
+        setBusyQ(q.id); setImgNotice((p) => ({ ...p, [q.id]: cutoff }));
+        const added = [];
+        let errorText = '';
+        try {
+          for (const f of accepted) {
+            try {
+              const thumb = await renderImage(f, 360, 0.72);
+              const original = await renderImage(f, 1400, 0.86);
+              const id = 'img-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+              originalsRef.current.set(id, { dataUrl: original, name: String(f.name || 'image.jpg').slice(0, 120) });
+              added.push({ id, name: String(f.name || 'image.jpg').slice(0, 120), type: 'image/jpeg', thumb, size: f.size });
+            } catch (err) { errorText = String(err && err.message ? err.message : err); }
+          }
+        } finally {
+          const left = (Number(imageReservationsRef.current[q.id]) || 0) - accepted.length;
+          if (left > 0) imageReservationsRef.current[q.id] = left; else delete imageReservationsRef.current[q.id];
+          if (added.length) {
+            const latest = imagesRef.current;
+            commitImages({ ...latest, [q.id]: [...(latest[q.id] || []), ...added].slice(0, MAX_Q_IMAGES) });
+          }
+          if (errorText || cutoff) setImgNotice((p) => ({ ...p, [q.id]: errorText || cutoff }));
+          setBusyQ((cur) => cur === q.id ? null : cur);
+        }
       };
       const removeImage = (q, imgId) => {
         originalsRef.current.delete(imgId);
-        setImages((prev) => ({ ...prev, [q.id]: (prev[q.id] || []).filter((im) => im.id !== imgId) }));
+        const latest = imagesRef.current;
+        commitImages({ ...latest, [q.id]: (latest[q.id] || []).filter((im) => im.id !== imgId) });
       };
       const toggleMultiple = (q, idx) => {
         const cur = Array.isArray(answers[q.id]) ? answers[q.id] : [];
         const next = cur.includes(idx) ? cur.filter((x) => x !== idx) : [...cur, idx].sort((a, b) => a - b);
         setAnswer(q, next);
       };
-      const submit = () => {
-        setSubmitted(true);
-        if (normalized.sendToAgent) {
-          try {
-            const lines = ['【表单作答】' + normalized.title];
-            questions.forEach((q, i) => {
-              lines.push((i + 1) + '. ' + q.question);
-              const v = answers[q.id];
-              const noteText = String(notes[q.id] == null ? '' : notes[q.id]).trim();
-              const imgCount = (images[q.id] || []).length;
-              const blank = q.type === 'combo' ? (!v || typeof v !== 'object' || (v.choice === q.options.length ? !String(v.text || '').trim() : typeof v.choice !== 'number')) : (v === undefined || v === null || (Array.isArray(v) && !v.length) || (typeof v === 'string' && !v.trim()));
-              lines.push('作答：' + (blank ? (imgCount || ((q.type === 'single' || q.type === 'boolean' || q.type === 'multiple') && noteText) ? '（未选/未填，见下方补充作答或图片）' : '（未填，按默认处理）') : selectedLabel(q, v)));
-              const customCombo = q.type === 'combo' && v && typeof v === 'object' && v.choice === q.options.length;
-              if (!customCombo && q.type !== 'fill' && q.type !== 'text' && noteText) lines.push('补充作答：' + noteText);
-              if (imgCount) lines.push('本题附有作答图片 ' + imgCount + ' 张（请查看本条消息内嵌图片）。');
-              const r = results[i];
-              if (r && r.correct === true) lines.push('本地判定：正确');
-              else if (r && r.correct === false) lines.push('本地判定：错误（请针对学生的思路和错因批改讲解）');
-              else lines.push('本地判定：主观/待老师批改');
+      const sendSubmission = async () => {
+        if (sendingRef.current) return;
+        sendingRef.current = true;
+        setSending(true);
+        setSendError(false);
+        try {
+          const lines = ['【表单作答】' + normalized.title];
+          questions.forEach((q, i) => {
+            lines.push((i + 1) + '. ' + q.question);
+            const v = answers[q.id];
+            const noteText = String(notes[q.id] == null ? '' : notes[q.id]).trim();
+            const imgCount = (images[q.id] || []).length;
+            const blank = q.type === 'combo' ? (!v || typeof v !== 'object' || (v.choice === q.options.length ? !String(v.text || '').trim() : typeof v.choice !== 'number')) : (v === undefined || v === null || (Array.isArray(v) && !v.length) || (typeof v === 'string' && !v.trim()));
+            lines.push('作答：' + (blank ? (imgCount || ((q.type === 'single' || q.type === 'boolean' || q.type === 'multiple') && noteText) ? '（未选/未填，见下方补充作答或图片）' : '（未填，按默认处理）') : selectedLabel(q, v)));
+            const customCombo = q.type === 'combo' && v && typeof v === 'object' && v.choice === q.options.length;
+            if (!customCombo && q.type !== 'fill' && q.type !== 'text' && noteText) lines.push('补充作答：' + noteText);
+            if (imgCount) lines.push('本题附有作答图片 ' + imgCount + ' 张（请查看本条消息内嵌图片）。');
+            const r = results[i];
+            if (r && r.correct === true) lines.push('本地判定：正确');
+            else if (r && r.correct === false) lines.push('本地判定：错误（请针对学生的思路和错因批改讲解）');
+            else lines.push('本地判定：主观/待老师批改');
+          });
+          lines.push('本地自动判分：' + correctCount + '/' + autoCount + (questions.length > autoCount ? '（另有 ' + (questions.length - autoCount) + ' 道主观题）' : ''));
+          const attachments = [];
+          questions.forEach((q, i) => {
+            (images[q.id] || []).forEach((im) => {
+              const orig = originalsRef.current.get(im.id);
+              attachments.push({ questionIndex: i + 1, question: q.question, name: orig ? orig.name : (im.name || 'image.jpg'), mime: 'image/jpeg', dataUrl: orig ? orig.dataUrl : im.thumb });
             });
-            lines.push('本地自动判分：' + correctCount + '/' + autoCount + (questions.length > autoCount ? '（另有 ' + (questions.length - autoCount) + ' 道主观题）' : ''));
-            const attachments = [];
-            questions.forEach((q, i) => {
-              (images[q.id] || []).forEach((im) => {
-                const orig = originalsRef.current.get(im.id);
-                attachments.push({ questionIndex: i + 1, question: q.question, name: orig ? orig.name : (im.name || 'image.jpg'), mime: 'image/jpeg', dataUrl: orig ? orig.dataUrl : im.thumb });
-              });
-            });
-            const sid = String(props.sessionId || '');
-            if (!sid) throw new Error('missing sessionId');
-            setSendError(false);
-            fetch('/dsh-teaching/form-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid, text: lines.join('\n'), attachments }) })
-              .then(async (r) => { const data = await r.json().catch(() => ({})); if (!r.ok || !data.ok || !data.delivered) throw new Error(data.error || ('HTTP ' + r.status)); setSent(true); })
-              .catch(() => { setSendError(true); });
-          } catch { setSendError(true); }
-        }
+          });
+          const sid = String(props.sessionId || '');
+          if (!sid) throw new Error('missing sessionId');
+          const r = await fetch('/dsh-teaching/form-submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId: sid, text: lines.join('\n'), attachments }) });
+          const data = await r.json().catch(() => ({}));
+          if (!r.ok || !data.ok || !data.delivered) throw new Error(data.error || ('HTTP ' + r.status));
+          setSent(true);
+        } catch { setSendError(true); }
+        finally { sendingRef.current = false; setSending(false); }
       };
-      const reset = () => { setAnswers({}); setNotes({}); setImages({}); originalsRef.current.clear(); setImgNotice({}); setSubmitted(false); setSent(false); setSendError(false); };
+      const submit = () => {
+        if (submitted || sendingRef.current) return;
+        setSubmitted(true);
+        if (normalized.sendToAgent) sendSubmission();
+      };
+      const reset = () => { setAnswers({}); setNotes({}); commitImages({}); originalsRef.current.clear(); setImgNotice({}); setSubmitted(false); setSent(false); setSendError(false); };
       useEffect(() => {
         const el = rootRef.current;
         if (!el) return undefined;
@@ -914,14 +969,17 @@ function amAutoMathText(input) {
           h('div', { className: 'tch-head' },
             h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
             h('div', { className: 'tch-row' },
-              submitted ? h(Pill, { tone: sendError ? 'red' : (sent ? 'green' : 'gray') }, sendError ? '未送达' : (sent ? '老师已收到' : '已提交')) : h(Pill, { tone: 'purple' }, '空表单')
+              submitted ? h(Pill, { tone: sending ? 'blue' : (sendError ? 'red' : (sent ? 'green' : 'gray')) }, sending ? '发送中…' : (sendError ? '未送达' : (sent ? '老师已收到' : '已提交'))) : h(Pill, { tone: 'purple' }, '空表单')
             )
           ),
           collapsed ? null : [
             h('div', { key: 'empty', className: 'tch-muted', style: { marginBottom: 12 } }, '此表单没有题目，可以直接提交跳过。'),
-            submitted ? h('div', { key: 'done', className: 'tch-row', style: { justifyContent: 'space-between' } },
-              sendError ? h(Pill, { tone: 'red' }, '未送达，请重试') : null,
-              h('button', { type: 'button', className: 'tch-btn ghost', onClick: reset }, '重新作答')
+            submitted ? h('div', { key: 'done', className: 'tch-row', style: { justifyContent: 'space-between', gap: 8 } },
+              sendError && !sent ? h(Pill, { tone: 'red' }, '未送达，请重试') : null,
+              h('div', { className: 'tch-row', style: { gap: 8, marginLeft: 'auto' } },
+                sendError && !sent ? h('button', { type: 'button', className: 'tch-btn primary', disabled: sending, onClick: sendSubmission }, sending ? '发送中…' : '重试发送') : null,
+                h('button', { type: 'button', className: 'tch-btn ghost', disabled: sending, onClick: reset }, '重新作答')
+              )
             ) : h('button', { key: 'submit', type: 'button', className: 'tch-btn primary block', onClick: submit }, '直接提交')
           ],
           collapseFooter
@@ -1008,7 +1066,7 @@ function amAutoMathText(input) {
             optionNodes,
             h(AnswerComposer, {
               key: 'composer-' + q.id, q, text: notes[q.id] == null ? '' : notes[q.id], images: images[q.id] || [], submitted,
-              busy: busyQ === q.id, dragOver: dragQ === q.id, notice: imgNotice[q.id] || '',
+              busy: busyQ === q.id, dragOver: dragQ === q.id, notice: imgNotice[q.id] || '', imageTotal: totalImages,
               onText: (value) => setNote(q, value), onFiles: (files) => addImages(q, files), onRemove: (imgId) => removeImage(q, imgId),
               onDragEnter: (e) => { if (submitted || !hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); try { e.dataTransfer.dropEffect = 'copy'; } catch {} if (dragQ !== q.id) { resetHostDrag(); setDragQ(q.id); } },
               onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) { e.stopPropagation(); setDragQ((cur) => cur === q.id ? null : cur); } },
@@ -1023,9 +1081,12 @@ function amAutoMathText(input) {
               h('span', { style: { fontSize: 24, fontWeight: 800, letterSpacing: '-.01em', lineHeight: 1.3, color: wrongCount === 0 ? '#1a9c6b' : 'var(--tch-text)' } }, '得分：' + correctCount + '/' + autoCount),
               wrongCount > 0 ? h(Pill, { tone: 'red' }, '错 ' + wrongCount + ' 题') : (autoCount > 0 ? h(Pill, { tone: 'green' }, '全部正确') : null)
             ) : h('span', { style: { fontSize: 16, fontWeight: 700 } }, '主观题请看参考答案自评'),
-            normalized.sendToAgent ? (sendError ? h(Pill, { tone: 'red' }, '未送达，请重试') : (sent ? h(Pill, { tone: 'green' }, '老师已收到') : null)) : null
+            normalized.sendToAgent ? (sending ? h(Pill, { tone: 'blue' }, '发送中…') : (sendError ? h(Pill, { tone: 'red' }, '未送达，请重试') : (sent ? h(Pill, { tone: 'green' }, '老师已收到') : null))) : null
           ),
-          h('button', { type: 'button', className: 'tch-btn ghost block', onClick: reset }, '重新作答')
+          h('div', { className: 'tch-row', style: { gap: 8 } },
+            normalized.sendToAgent && sendError && !sent ? h('button', { type: 'button', className: 'tch-btn primary', style: { flex: 1 }, disabled: sending, onClick: sendSubmission }, sending ? '发送中…' : '重试发送') : null,
+            h('button', { type: 'button', className: 'tch-btn ghost', style: { flex: 1 }, disabled: sending, onClick: reset }, '重新作答')
+          )
           ) : h('div', { key: 'submit', style: { marginTop: 18 } },
           h('button', { type: 'button', className: 'tch-btn primary block', onClick: submit }, normalized.sendToAgent ? '提交' : '提交并查看解析')
           )
@@ -1035,10 +1096,17 @@ function amAutoMathText(input) {
     }
 
     function QuizBlock(props) {
+      const [instanceKey, setInstanceKey] = useState(null);
+      const attachRef = useCallback((el) => {
+        if (!el) return;
+        const holder = typeof el.closest === 'function' ? el.closest('[data-chat-flow-key]') : null;
+        setInstanceKey(holder ? String(holder.getAttribute('data-chat-flow-key') || '') : '');
+      }, []);
       if (props.streaming) return h(Pending, { what: '表单' });
       const parsed = parseJSON(props.code);
       if (parsed.error) return h(SectionMessage, { tone: 'red' }, parsed.error);
-      return h(QuizBody, { raw: parsed.value, sessionId: props.sessionId, inputActions: props.inputActions });
+      return h('div', { ref: attachRef, style: { display: 'contents' } },
+        instanceKey === null ? null : h(QuizBody, { raw: parsed.value, sessionId: props.sessionId, inputActions: props.inputActions, instanceKey }));
     }
 
     // ---------- colorful knowledge cards ----------
@@ -2378,6 +2446,6 @@ function amAutoMathText(input) {
       ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'teaching:quiz-autocollapse', inject: (sessionId) => ({ sessionId }) }, QuizTurnTail));
     }
 
-    return { inject: ['slots'], apply };
+    return { inject: ['slots'], apply, __test: { quizStoreKey, quizContentHash, stableTextHash, imageRoomFor, MAX_Q_IMAGES, MAX_FORM_IMAGES } };
   },
 });

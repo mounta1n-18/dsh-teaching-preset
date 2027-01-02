@@ -1,6 +1,6 @@
 {
   "name": "dsh-teaching-preset",
-  "version": "0.5.5",
+  "version": "0.6.0",
   "private": false,
   "type": "module",
   "description": "DSH 教学与富内容一体插件：学习模式预设、学科目录与学习计时器，以及富内容围栏、图片搜索、原生富 UI 部件。",
@@ -33,7 +33,7 @@
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "prepack": "npm run build",
-    "test": "node scripts/verify-v030.mjs && node scripts/verify-rich-ui-parity.mjs && node scripts/test-rich-content-client.mjs && node scripts/test-rich-content-host.mjs && node scripts/test-composed-host.mjs",
+    "test": "node scripts/verify-v030.mjs && node scripts/verify-rich-ui-parity.mjs && node scripts/test-rich-content-client.mjs && node scripts/test-rich-content-host.mjs && node scripts/test-composed-host.mjs && node scripts/test-client-060.mjs",
     "test:rich-ui": "node scripts/verify-rich-ui-parity.mjs"
   },
   "dsh": {
