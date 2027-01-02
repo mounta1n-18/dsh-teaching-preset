@@ -50,7 +50,7 @@ Before sending, check strict JSON, `version: 1`, required fields, and that every
 - `diagram` holds 1–12 ordered steps; `timeline` holds 1–24 chronological milestones (`time`, `title`, `detail`, `tone`, `icon`); `accordion` holds 1–20 collapsible sections (`id`, `title`, `children`); `checklist` holds 1–30 status items (`text`, `status`: `done|warning|error|info|pending`, `detail`, `icon`); `layers` holds nested boxes (max 3 levels).
 - Also: `callout` (banner), `divider`, `popover` (details), `tooltip` (hint).
 - `code` renders code with an optional `language`; `video` and `audio` are direct files, never embed frames.
-- Inline text supports `code`, **bold**, `[label](https://…)` and `[[entityId]]`. Headings, lists and Markdown tables inside a text node stay literal: use `card` titles, `entity-list` and `table`.
+- Inline text supports `code`, **bold**, `[label](https://…)`, `[[entityId]]`, and math. **Math rule (hard requirement)**: every formula MUST be wrapped as `$...$` (inline) or `$$...$$` (display) — in text, titles, labels, descriptions, captions, tables, cards and bold text alike. **Never emit a bare formula or Unicode pseudo-LaTeX without delimiters** such as `e^{jω}`, `ω=π`, or `Σ_{n=0}^{N−1}`. Inside JSON strings, double the LaTeX backslashes (JSON source: `$e^{j\\omega n}$`); Greek letters and Unicode operators may stay directly inside `$...$`. Headings, lists and Markdown tables inside a text node stay literal: use `card` titles, `entity-list` and `table`.
 - Icons are Lucide names; an unknown name is not a reason to inject SVG.
 - Controls need labels, and an `image` needs `alt`.
 - Keep the composition flat: no card inside a card. Do not repeat what a card already draws, or present the same data twice.

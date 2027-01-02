@@ -1600,6 +1600,129 @@ function parseJsonString(document) {
   }
   return value;
 }
+const AM_GREEK = { 'α':'\\alpha', 'β':'\\beta', 'γ':'\\gamma', 'δ':'\\delta', 'ε':'\\varepsilon', 'ζ':'\\zeta', 'η':'\\eta', 'θ':'\\theta', 'ι':'\\iota', 'κ':'\\kappa', 'λ':'\\lambda', 'μ':'\\mu', 'ν':'\\nu', 'ξ':'\\xi', 'π':'\\pi', 'ρ':'\\rho', 'σ':'\\sigma', 'ς':'\\varsigma', 'τ':'\\tau', 'υ':'\\upsilon', 'φ':'\\varphi', 'χ':'\\chi', 'ψ':'\\psi', 'ω':'\\omega', 'Γ':'\\Gamma', 'Δ':'\\Delta', 'Θ':'\\Theta', 'Λ':'\\Lambda', 'Ξ':'\\Xi', 'Π':'\\Pi', 'Σ':'\\Sigma', 'Υ':'\\Upsilon', 'Φ':'\\Phi', 'Ψ':'\\Psi', 'Ω':'\\Omega', 'ϕ':'\\phi', 'ϵ':'\\epsilon' };
+const AM_SYMBOL = { '−':'-', '–':'-', '×':'\\times', '÷':'\\div', '·':'\\cdot', '⋅':'\\cdot', '±':'\\pm', '∓':'\\mp', '≤':'\\le', '≥':'\\ge', '≠':'\\ne', '≈':'\\approx', '≡':'\\equiv', '∼':'\\sim', '∝':'\\propto', '→':'\\to', '←':'\\leftarrow', '↔':'\\leftrightarrow', '⇒':'\\Rightarrow', '⇔':'\\Leftrightarrow', '∞':'\\infty', '∑':'\\sum', '∏':'\\prod', '∫':'\\int', '∂':'\\partial', '∇':'\\nabla', '√':'\\surd', '∈':'\\in', '∉':'\\notin', '⊂':'\\subset', '⊃':'\\supset', '⊆':'\\subseteq', '⊇':'\\supseteq', '∪':'\\cup', '∩':'\\cap', '∅':'\\emptyset', '∀':'\\forall', '∃':'\\exists', '∠':'\\angle', '⊥':'\\perp', '∥':'\\parallel', '⊕':'\\oplus', '⊗':'\\otimes', '∴':'\\therefore', '∵':'\\because', '°':'^{\\circ}', '′':"'", '″':"''", '…':'\\dots', '⋯':'\\cdots', 'ℝ':'\\mathbb{R}', 'ℂ':'\\mathbb{C}', 'ℕ':'\\mathbb{N}', 'ℤ':'\\mathbb{Z}', 'ℚ':'\\mathbb{Q}', 'ℓ':'\\ell', 'ℏ':'\\hbar', 'ℯ':'e', 'ℊ':'g', 'ℴ':'o' };
+const AM_SUP = { '⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9','⁺':'+','⁻':'-','⁼':'=','⁽':'(','⁾':')','ⁿ':'n','ⁱ':'i','ᵀ':'T','ᵏ':'k','ˣ':'x','ʸ':'y','ᵃ':'a','ᵇ':'b','ᶜ':'c','ᵈ':'d','ᵉ':'e','ᶠ':'f','ᵍ':'g','ʰ':'h','ʲ':'j','ˡ':'l','ᵐ':'m','ᵒ':'o','ᵖ':'p','ʳ':'r','ˢ':'s','ᵗ':'t','ᵘ':'u','ᵛ':'v','ʷ':'w','ᶻ':'z' };
+const AM_SUB = { '₀':'0','₁':'1','₂':'2','₃':'3','₄':'4','₅':'5','₆':'6','₇':'7','₈':'8','₉':'9','₊':'+','₋':'-','₌':'=','₍':'(','₎':')','ₙ':'n','ᵢ':'i','ₖ':'k','ₓ':'x','ₐ':'a','ₑ':'e','ₒ':'o','ₕ':'h','ⱼ':'j','ₗ':'l','ₘ':'m','ₚ':'p','ᵣ':'r','ₛ':'s','ₜ':'t','ᵤ':'u','ᵥ':'v' };
+const AM_FUNCS = new Set(['cos','sin','tan','sec','csc','cot','arcsin','arccos','arctan','sinh','cosh','tanh','log','ln','lg','exp','lim','max','min','sup','inf','sinc','rect','sgn','sign','fft','ifft','fft2','abs','arg','det','mod','gcd','lcm']);
+const AM_STOP = new Set(['and','or','the','is','are','was','were','be','been','of','to','in','on','at','by','for','with','from','as','into','onto','than','then','that','this','these','those','it','its','we','you','they','he','she','i','can','could','may','might','will','would','shall','should','must','do','does','did','not','no','yes','but','if','else','when','where','while','which','who','what','how','why','so','such','via','use','used','using','see','let','get','set','has','have','had','also','only','just','all','any','each','both','more','most','some','many','much','very','here','there']);
+function amUnicodeToTex(input) {
+  const s = String(input == null ? '' : input); let out = ''; let i = 0;
+  while (i < s.length) {
+    const ch = s[i];
+    if (ch === '\\') { out += ch; i++; if (i < s.length) { out += s[i]; i++; } continue; }
+    if (AM_SUP[ch] !== undefined) { let t = ''; while (i < s.length && AM_SUP[s[i]] !== undefined) { t += AM_SUP[s[i]]; i++; } out += '^{' + t + '}'; continue; }
+    if (AM_SUB[ch] !== undefined) { let t = ''; while (i < s.length && AM_SUB[s[i]] !== undefined) { t += AM_SUB[s[i]]; i++; } out += '_{' + t + '}'; continue; }
+    if (AM_GREEK[ch] !== undefined) { out += AM_GREEK[ch]; if (/[A-Za-z0-9]/.test(s[i + 1] || '')) out += ' '; i++; continue; }
+    if (AM_SYMBOL[ch] !== undefined) { const sym = AM_SYMBOL[ch]; out += sym; if (/\\[A-Za-z]+$/.test(sym) && /[A-Za-z0-9]/.test(s[i + 1] || '')) out += ' '; i++; continue; }
+    if (ch === '%' || ch === '#') { out += '\\' + ch; i++; continue; }
+    out += ch; i++;
+  }
+  return out;
+}
+function amNormalizeEscapes(input) { return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\'); }
+const AM_OPNAMES = { arcsin:'\\arcsin', arccos:'\\arccos', arctan:'\\arctan', sinh:'\\sinh', cosh:'\\cosh', tanh:'\\tanh', sinc:'\\operatorname{sinc}', rect:'\\operatorname{rect}', sign:'\\operatorname{sign}', sin:'\\sin', cos:'\\cos', tan:'\\tan', sec:'\\sec', csc:'\\csc', cot:'\\cot', log:'\\log', ln:'\\ln', lg:'\\lg', exp:'\\exp', lim:'\\lim', max:'\\max', min:'\\min', sgn:'\\operatorname{sgn}' };
+function amMathTex(src) {
+  let t = amNormalizeEscapes(amUnicodeToTex(src));
+  t = t.replace(/>=/g, '\\ge ').replace(/<=/g, '\\le ').replace(/!=/g, '\\ne ').replace(/->/g, '\\to ').replace(/=>/g, '\\Rightarrow ');
+  t = t.replace(/(?<![A-Za-z\\])(arcsin|arccos|arctan|sinh|cosh|tanh|sinc|rect|sign|sin|cos|tan|sec|csc|cot|log|ln|lg|exp|lim|max|min|sgn)(?=[0-9A-Za-z(])/g, (m) => AM_OPNAMES[m] + ' ');
+  return t;
+}
+function amBalanced(s) {
+  let p = 0, b = 0, c = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]; if (ch === '\\') { i++; continue; }
+    if (ch === '(') p++; else if (ch === ')') p--;
+    else if (ch === '[') b++; else if (ch === ']') b--;
+    else if (ch === '{') c++; else if (ch === '}') c--;
+    if (p < 0 || b < 0 || c < 0) return false;
+  }
+  return p === 0 && b === 0 && c === 0;
+}
+function amAccept(core) {
+  if (!core || core.length > 600) return null;
+  if (/https?:\/\/|www\.|`/.test(core)) return null;
+  if (/^[A-Za-z]:[\\\/]/.test(core)) return null;
+  if (!amBalanced(core)) return null;
+  if (/[=+\-−*\/·×÷±∓^_<>\\,;:]$/.test(core)) return null;
+  if (/^[*\/×÷^_]/.test(core)) return null;
+  const visible = core.replace(/\\[A-Za-z]+/g, ' ');
+  const words = visible.match(/[A-Za-z]{2,}/g) || [];
+  let prose = 0;
+  for (const w of words) { const lw = w.toLowerCase(); if (AM_STOP.has(lw)) return null; if (!AM_FUNCS.has(lw)) prose++; }
+  if (prose >= 2) return null;
+  const hasRel = /[=<>≤≥≠≈≡→←↔⇒⇔∈∉⊂⊃⊆⊇∝]/.test(core);
+  const hasScript = /\^\{|_\{/.test(core);
+  const hasBareScript = /[\^_][A-Za-z0-9]/.test(core);
+  const hasCaret = /\^[A-Za-z0-9(]/.test(core);
+  const hasUniScript = /[\u2070-\u209F]/.test(core);
+  const hasGreek = /[\u0370-\u03FF]/.test(core);
+  const hasCmd = /\\[A-Za-z]{2,}/.test(core);
+  const hasOp = /[+\-−*\/·×÷±∓]/.test(core);
+  const hasCall = /[A-Za-z][A-Za-z0-9']*\s*\(/.test(core);
+  const hasFunc = /\b(?:cos|sin|tan|sec|csc|cot|arcsin|arccos|arctan|sinh|cosh|tanh|log|ln|lg|exp|lim|max|min|sup|inf|sinc|rect|sgn|sign|fft|ifft)\b/.test(core);
+  const signal = hasCmd || hasScript || hasCaret || hasUniScript || (hasBareScript && (hasRel || hasGreek || hasOp)) || (hasGreek && (hasRel || hasOp || hasCall || core.length <= 24)) || (hasFunc && hasOp) || (hasRel && (hasOp || hasCall || hasFunc || hasGreek || core.length <= 48));
+  if (!signal) return null;
+  return amMathTex(core);
+}
+const AM_RUN = /[A-Za-z0-9 \t+\-−=^_()[\]{}<>|.,:;!?~'%\\\/·×÷±∓≤≥≠≈≡→←↔⇒⇔∞∑∏∫∂∇√∈∉⊂⊃⊆⊇∪∩∅∀∃∠⊥∥⊕⊗∴∵°′″…\u0370-\u03FF\u2070-\u209F]+/g;
+const AM_PROTECT = /(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<!\\)\$((?:\\.|[^$\n\\])+?)(?<!\\)\$|`[^`\n]+`|!?\[[^\]\n]*\]\([^)\s]+\)|\[\[[A-Za-z_][A-Za-z0-9_-]{0,63}\]\]/g;
+function amScanGap(gap) {
+  let out = ''; let last = 0; let m; AM_RUN.lastIndex = 0;
+  while ((m = AM_RUN.exec(gap))) {
+    let a = m.index; let b = a + m[0].length;
+    while (a < b && /[ \t]/.test(gap[a])) a++;
+    while (b > a && /[ \t.,;:!?]/.test(gap[b - 1])) b--;
+    while (a < b && /[,;:]/.test(gap[a])) a++;
+    const tex = amAccept(gap.slice(a, b));
+    if (tex) { out += gap.slice(last, a) + '$' + tex + '$'; last = b; }
+  }
+  return out + gap.slice(last);
+}
+function amAutoMathText(input) {
+  const text = String(input == null ? '' : input);
+  if (!text) return text;
+  let out = ''; let last = 0; let m; AM_PROTECT.lastIndex = 0;
+  while ((m = AM_PROTECT.exec(text))) {
+    if (m.index > last) out += amScanGap(text.slice(last, m.index));
+    let repl;
+    if (m[1] !== undefined) repl = '$$' + amMathTex(m[1]) + '$$';
+    else if (m[2] !== undefined) repl = '\\[' + amMathTex(m[2]) + '\\]';
+    else if (m[3] !== undefined) repl = '\\(' + amMathTex(m[3]) + '\\)';
+    else if (m[4] !== undefined) repl = '$' + amMathTex(m[4]) + '$';
+    else repl = m[0];
+    out += repl; last = m.index + m[0].length;
+    if (m[0].length === 0) AM_PROTECT.lastIndex++;
+  }
+  if (last < text.length) out += amScanGap(text.slice(last));
+  return out;
+}
+const AM_UI_SKIP_KEYS = new Set(['id','stateKey','key','kind','type','format','layout','orientation','variant','tone','icon','url','src','href','image','images','language','code','state','action','op','operator','expr','expression','defaultState','initialState','width','height','columns','min','max','step','align','position','direction','name','entityId']);
+function findNakedMathInRichUi(root) {
+  const hits = [];
+  const visit = (v, key, path) => {
+    if (hits.length >= 5) return;
+    if (typeof v === 'string') {
+      if (key && AM_UI_SKIP_KEYS.has(key)) return;
+      const fixed = amAutoMathText(v);
+      if (fixed !== v) {
+        let i = 0; const n = Math.min(v.length, fixed.length);
+        while (i < n && v[i] === fixed[i]) i++;
+        const start = Math.max(0, i - 8);
+        hits.push({ path: path || '(root)', sample: v.slice(start, Math.min(v.length, start + 100)) });
+      }
+      return;
+    }
+    if (Array.isArray(v)) { v.forEach((x, i) => visit(x, '', (path || '') + '[' + i + ']')); return; }
+    if (v && typeof v === 'object') { for (const k of Object.keys(v)) visit(v[k], k, path ? path + '.' + k : k); }
+  };
+  visit(root, '', '');
+  return hits;
+}
+function nakedMathMessage(hits) {
+  const sample = hits[0].sample.replace(/\s+/g, ' ').slice(0, 80);
+  return '显示文本里有未用 $...$ 包裹的裸公式（例如 "' + sample + '"）。所有数学都必须写成行内 $...$ 或独立 $$...$$；希腊字母、Unicode 运算符可直接放进 $...$ 内（渲染器会转成 TeX）；JSON 字符串里的 LaTeX 反斜杠要双写。';
+}
 function buildValidateTool() {
   return {
     name: "rich_ui_validate",
@@ -1683,6 +1806,11 @@ function buildValidateTool() {
       const outcome = validateRichSpec(value, 8);
       if (outcome.valid) {
         const spec = outcome.spec;
+        const mathHits = findNakedMathInRichUi(spec);
+        if (mathHits.length) {
+          const message = nakedMathMessage(mathHits);
+          return { valid: false, error: message, errors: [message] };
+        }
         return {
           valid: true,
           ...spec.title === void 0 ? {} : { title: spec.title },

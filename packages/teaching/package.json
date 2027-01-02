@@ -1,6 +1,6 @@
 {
   "name": "@dsh-teaching-preset/teaching",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "private": true,
   "type": "module",
   "description": "Teaching preset host/agent/client source package.",

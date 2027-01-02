@@ -32,27 +32,27 @@
         {
           "id": "z",
           "label": "Z 变换 · 先画全景地图",
-          "detail": "X(z)=Σ x[n]z⁻ⁿ；z 的幅度和相位一起记录。",
+          "detail": "$X(z)=\\sum x[n]z^{-n}$；$z$ 的幅度和相位一起记录。",
           "tone": "muted"
         },
         {
           "id": "dtft",
           "label": "DTFT · 沿单位圆走一圈",
-          "detail": "令 z=e^{jω}，得到连续频谱 X(e^{jω})，周期为 2π。",
-          "connector": "只看 |z|=1",
+          "detail": "令 $z=e^{j\\omega}$，得到连续频谱 $X(e^{j\\omega})$，周期为 $2\\pi$。",
+          "connector": "只看 $|z|=1$",
           "tone": "info"
         },
         {
           "id": "dft",
           "label": "DFT · 把一圈均匀切成 N 份",
-          "detail": "取 ω=2πk/N，只保留 N 个样本 X[k]。",
+          "detail": "取 $\\omega=2\\pi k/N$，只保留 $N$ 个样本 $X[k]$。",
           "connector": "等间隔采样",
           "tone": "accent"
         },
         {
           "id": "fft",
           "label": "FFT · 用分治走捷径",
-          "detail": "蝶形运算复用中间结果；结果与 DFT 完全相同，复杂度从 O(N²) 降到 O(N log N)。",
+          "detail": "蝶形运算复用中间结果；结果与 DFT 完全相同，复杂度从 $O(N^2)$ 降到 $O(N\\log N)$。",
           "connector": "不改结果，只省力气",
           "tone": "success"
         },
@@ -93,19 +93,19 @@
         {
           "name": "Z 变换",
           "domain": "整个复平面",
-          "spectrum": "X(z)",
+          "spectrum": "$X(z)$",
           "role": "最一般的复频域表示"
         },
         {
           "name": "DTFT",
-          "domain": "单位圆 |z|=1",
-          "spectrum": "连续的 X(e^{jω})",
+          "domain": "单位圆 $|z|=1$",
+          "spectrum": "连续的 $X(e^{j\\omega})$",
           "role": "圆上的 Z 变换"
         },
         {
           "name": "DFT",
           "domain": "单位圆上的 N 个点",
-          "spectrum": "N 点序列 X[k]",
+          "spectrum": "$N$ 点序列 $X[k]$",
           "role": "可计算的离散采样"
         },
         {

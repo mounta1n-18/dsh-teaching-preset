@@ -24,6 +24,11 @@ assert.ok(validated.nodes >= 5 && validated.entities === 0);
 const bad = await validator.execute({ document: '{"version":1,"nodes":[{"type":"unknown"}]}' }, {});
 assert.equal(bad.valid, false);
 assert.ok(Array.isArray(bad.errors) && bad.errors.length > 0);
+const nakedMath = await validator.execute({ document: JSON.stringify({ version: 1, title: '裸公式', nodes: [{ type: 'text', content: 'H(e^{jω})=Σ_{n=0}^{N−1}h(n)e^{−jωn}' }] }) }, {});
+assert.equal(nakedMath.valid, false, 'validator must reject undelimited pseudo-LaTeX in display text');
+assert.match(nakedMath.error, /裸公式/);
+const wrappedMath = await validator.execute({ document: JSON.stringify({ version: 1, title: '公式', nodes: [{ type: 'text', content: '$H(e^{j\\omega})=\\Sigma_{n=0}^{N-1}h(n)e^{-j\\omega n}$' }] }) }, {});
+assert.equal(wrappedMath.valid, true, 'validator must accept properly delimited math');
 // Cordis throws on reading a service that was not injected. apply() used to touch ctx.tools
 // before inject(['tools']) resolved, aborting before the validator or fence prompt registered.
 let registeredValidator = null;
@@ -73,6 +78,13 @@ const stub = new Proxy(function () {}, { get(_target, prop) { if (prop === '__es
 const richUi = factory((specifier) => { required.push(specifier); return stub; });
 assert.ok(required.every((s) => s === 'react' || s.startsWith('react-dom') || s.startsWith('react/') || s === '@deepseek-ai/dsh-client-ui-primitives/client'), 'unexpected runtime dependency: ' + required.join(', '));
 assert.ok(required.includes('@deepseek-ai/dsh-client-ui-primitives/client'), 'rich-ui must reuse DSH built-in MarkdownText for math rendering');
+const ruTest = richUi.__test;
+assert.equal(typeof ruTest?.amAutoMathText, 'function', 'rich-ui must expose its auto-math helper for tests');
+const autoMath = ruTest.amAutoMathText('配对后 **e^{−jω(N−1)/2} 对所有项是同一个因子**，以及 H(π)=Σ(−1)ⁿh(n)');
+assert.ok(autoMath.includes('**$e^{-j\\omega(N-1)/2}$ 对所有项是同一个因子**'), 'naked Unicode math inside bold must be wrapped: ' + autoMath);
+assert.ok(autoMath.includes('$H(\\pi)=\\Sigma(-1)^{n}h(n)$'), 'naked Unicode math in plain text must be converted: ' + autoMath);
+assert.equal(ruTest.amAutoMathText('merge state_key 字段'), 'merge state_key 字段');
+assert.equal(ruTest.amAutoMathText('速度 v = d/t 很重要'), '速度 $v = d/t$ 很重要');
 const richUiClientSource = fs.readFileSync(path.join(root, 'packages/rich-ui-next/lib/host/client.js'), 'utf8');
 for (const marker of ['RuMarkdownText', 'ru-th-label",children:s.jsx(Re,{text:String(N.label??"")})', 'ru-callout-title",children:s.jsx(Re,{text:String(p.title??"")})', 's.jsx(Re,{text:String(w.text??"")})']) assert.ok(richUiClientSource.includes(marker), 'rich-ui raw text must render through Markdown/math: ' + marker);
 for (const name of ['apply', 'inject', 'installDomRenderer', 'parseFence', 'parseFenceResult']) assert.ok(name in richUi, 'missing client export ' + name);

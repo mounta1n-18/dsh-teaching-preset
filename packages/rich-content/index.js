@@ -17,7 +17,7 @@ import { join } from 'node:path'
 export const inject = ['systemPrompt']
 
 export const PLUGIN_NAME = 'dsh-teaching-preset/rich-content'
-export const PLUGIN_VERSION = '0.5.3'
+export const PLUGIN_VERSION = '0.5.4'
 export const FENCE_LANGS = ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']
 
 export const GUIDE = [
@@ -34,7 +34,7 @@ export const GUIDE = [
   '- ```knowledge：{"title":"…","cards":[{"title":"…","subtitle":"可选","tone":"blue","body":"…","sections":[{"title":"…","body":"…","bullets":["…"],"formula":"…"}],"pills":["…"],"footer":"…"}]}（多彩知识卡）。',
   '- ```svg：直接写带 viewBox 的完整 SVG，或 JSON {"svg":"<svg …>","title":"…","caption":"…","pills":[{"text":"…","tone":"blue"}]}；浅底深字、明确色块，禁止 script/foreignObject/外链事件。用于示意图、坐标图、流程图。',
   '- ```img：{"url":"https://…","alt":"…","caption":"…","source":"https://…"}；```gallery：{"title":"…","images":[{"url":"…","caption":"…"}]}。只放真实 http(s) 图并注明来源。',
-  '- LaTeX：正文、表格及各卡片文字均支持 $...$ / $$...$$；写进 JSON 时反斜杠双写。',
+  '- LaTeX 硬规则：所有数学公式都必须用 $...$（行内）或 $$...$$（独立）包裹，正文、表格、卡片、callout、标题、加粗文字一律如此；严禁裸公式或 Unicode 假 LaTeX（例如没有 $ 的 e^{jω}、ω=π、Σ_{n=0}^{N−1}）。写进 JSON 字符串时 LaTeX 反斜杠要双写（JSON 源：`$e^{j\\\\omega n}$`）；希腊字母、Unicode 运算符可以直接放在 $...$ 内，渲染器会自动转成 TeX。',
   '配图：概念直观化、实物装置、地图、人物/历史图、流程示意等需要时，主动调用 web_image_search 取真实 URL，优先用 rich-ui 的 image / image-group 或 ```img/```gallery 带说明与来源展示；不要只贴一张裸 Markdown 图片，没有合适图片就改用 svg 自绘，不编造 URL。',
 ].join('\n')
 
@@ -197,7 +197,7 @@ export async function searchCommons(q, count = 6, fetchImpl = fetch) {
   const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=' + limit + '&gsrsearch=' + encodeURIComponent(q) + '&prop=imageinfo&iiprop=url&iiurlwidth=1200'
   const res = await fetchImpl(api, {
     signal: AbortSignal.timeout(12000),
-    headers: { 'user-agent': 'dsh-teaching-preset/0.5.3 (image search fallback)' },
+    headers: { 'user-agent': 'dsh-teaching-preset/0.5.4 (image search fallback)' },
   })
   if (!res.ok) throw new Error('commons status ' + res.status)
   const data = await res.json()

@@ -118,7 +118,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   assert(admittedCalls.length === 1, 'text-only submit must not call attachment store');
   assert(delivered.length === 2 && delivered[1].content.length === 1 && delivered[1].content[0].type === 'text' && delivered[1].content[0].text.includes('作答：x(n)'), 'text-only answer not delivered');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.5.3', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.5.4', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -127,7 +127,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.5.3', 'package version');
+assert(pkg.version === '0.5.4', 'package version');
 // DSH 0.4.1+ resolves preset plugins relative to the profile directory when bundle
 // patches are merged. Every entry in the root patch must therefore be a stable
 // package export, never a ./ relative path.
@@ -161,7 +161,7 @@ const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.5.3', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.5.4', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');
@@ -199,15 +199,17 @@ assert(!/wrongbook|WRONG_KEY|addWrong|加入错题|已收录错题本/.test(clie
 assert(clientSrc.includes('collapseButton') && clientSrc.includes('resetHostDrag') && clientSrc.includes("new Event('dragend')"), 'quiz collapse or host drag-reset missing from built bundle');
 assert(!clientSrc.includes("getItem('dsh-teaching:timer-dock:v3')") && clientSrc.includes("getItem('dsh-teaching:timer-dock:v4')"), 'built bundle must use fresh v4 dock preference');
 assert(clientSrc.includes('RuMarkdownText') && clientSrc.includes('case"math"') && clientSrc.includes('s.jsx(Re,{text:String(w.text'), 'built bundle missing rich-ui math rendering');
+assert(clientSrc.includes('amAutoMathText') && clientSrc.includes('exports.__test={amAutoMathText'), 'built bundle missing rich-ui auto-math helper');
+assert(clientSrc.includes('case"bold":return s.jsx("strong",{children:s.jsx(Re,{text:c.value,entities:r,onEntity:n})},a);'), 'built bundle missing recursion for math inside bold');
 assert(clientSrc.includes('quizAutoCollapseTurn') && clientSrc.includes('QuizTurnTail') && clientSrc.includes('conversation.chat.turnTail') && clientSrc.includes('data-tch-quiz-card'), 'built bundle missing quiz turn auto-collapse');
 assert(clientSrc.includes("const isTeaching = activePreset === 'teaching';") && clientSrc.includes("const mustRelease = !isTeaching || vis === 'off';"), 'built bundle missing teaching-scoped timer dock avoidance');
 assert(clientSrc.includes("const mustRelease = !isTeaching || vis === 'off';") && clientSrc.includes('releaseShell(frame)') && clientSrc.includes('cancelShellRelease()') && clientSrc.includes('data-tch-shell'), 'built bundle missing delayed timer dock release');
 assert(clientSrc.includes('contain:layout paint style') && !clientSrc.includes('backdrop-filter:blur(30px)'), 'built bundle must drop the full-screen focus blur');
 assert(fs.readFileSync(path.join(root, 'packages/rich-content/client.js'), 'utf8').includes('.ru-math:not(.ru-math-display) > div { display: inline;'), 'rich-content must inline rich-ui math wrappers');
 const readmeNow = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-assert(readmeNow.includes('### 0.5.3 修复') && !/### 0\.[0-4]\.\d+|### 0\.5\.[12]/.test(readmeNow) && !readmeNow.includes('v0.4.2`'), 'README must keep only the latest update section');
+assert(readmeNow.includes('### 0.5.4 修复') && !/### 0\.[0-4]\.\d+|### 0\.5\.[123]/.test(readmeNow) && !readmeNow.includes('v0.4.2`'), 'README must keep only the latest update section');
 const changelogNow = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
-assert(changelogNow.includes('## 0.5.3') && changelogNow.includes('## 0.5.2') && changelogNow.includes('## 0.5.1') && changelogNow.includes('## 0.5.0'), 'CHANGELOG must retain history and add 0.5.3');
+assert(changelogNow.includes('## 0.5.4') && changelogNow.includes('## 0.5.3') && changelogNow.includes('## 0.5.2') && changelogNow.includes('## 0.5.1') && changelogNow.includes('## 0.5.0'), 'CHANGELOG must retain history and add 0.5.4');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-teaching-verify-'));
 try {
   const env = { ...process.env, DSH_TEACHING_VERIFY_CHILD: '1', USERPROFILE: tmp, HOME: tmp, APPDATA: path.join(tmp, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(tmp, 'AppData', 'Local') };
