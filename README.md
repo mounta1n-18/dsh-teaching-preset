@@ -2,11 +2,15 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.4.1**
+- 当前版本：**0.4.2**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
+
+### 0.4.2 更新
+- 富内容汇报改为全局默认硬规则：在所有预设中，实质回答的主内容必须由富组件承载，禁止退回「普通 Markdown 正文 + GFM 表格 + 末尾一个 callout」；有多个维度时至少组合两类互补组件。
+- 同步收紧 `rich-content`、`rich-ui` 与教学预设提示词：移除“普通表格不必套卡片”“正文优先原生 Markdown”等相互矛盾的宽松措辞；复杂对比、图表、流程与交互优先使用 `rich-ui`，旧围栏保留为快捷补充。
 
 ### 0.4.1 修复
 - 修复在 npm 安装后的 DSH 0.4.1-alpha.2 上「学习模式」显示加载失败、日志为 `teaching-agent (./agent.js): never started` 的问题。
@@ -111,6 +115,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.4.1` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.4.1` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.4.2` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.4.2` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。

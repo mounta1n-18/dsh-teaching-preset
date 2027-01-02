@@ -17,22 +17,25 @@ import { join } from 'node:path'
 export const inject = ['systemPrompt']
 
 export const PLUGIN_NAME = 'dsh-teaching-preset/rich-content'
-export const PLUGIN_VERSION = '0.4.1'
+export const PLUGIN_VERSION = '0.4.2'
 export const FENCE_LANGS = ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']
 
 export const GUIDE = [
   '## 富内容呈现（DSH 内置）',
-  '富内容是 DSH 会话的原生回答格式，不是外部插件。凡是能让回答更清楚、更有层次、更易读的地方，主动使用：讲解与总结、对比、计划、进度或开销报告、易错点提醒、知识卡片、示意图和配图。彩色只标注分类、状态或重点，克制点睛。',
-  '**原生内嵌**：普通表格与强调直接用 GFM 文本：**加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大、# 加粗&更大；不必为普通表格套卡片。',
+  '富内容是 DSH 会话的原生回答格式，与内置工具同级，在所有预设与模式中都可用；不是外部插件，不因预设或任务类型而失效。',
+  '**默认汇报规则（必须遵守）**：讲解、分析、对比、计划、进度或成本报告、排障、选型、汇总等实质回答，默认以富内容组件作为主呈现，不能停在“普通段落 + GFM 表格 + 末尾一个 callout”。先定主呈现：指标/账单用 rich-ui 的 stat，多列对比或数据集用 table，趋势用 chart，流程/架构用 diagram/layers/timeline，步骤/验收用 checklist/timeline，实体/选型用 entity-list/entity-ref，知识卡用 knowledge/kcard，示意图用 svg。',
+  '**组合而非堆砌**：回答有结论、证据与行动等多个维度时，至少组合 2 类互补组件（如 text/card 给结论、stat 给关键数字、table 给对比、callout 给风险或下一步）；不要重复同一份数据。短寒暄、单一事实、纯确认或用户明确要求纯 Markdown 才以普通文本为主。',
+  '**精简例外**：GFM 只用于行内强调或极小的辅助表（**加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大、# 加粗&更大）；主对比、主数据表、主报告不再以 GFM 表格或一段纯文字替代，直接使用对应富组件。彩色只标注分类、状态或重点，克制点睛。',
+  '- ```rich-ui：结构化主报告、图表、表格、卡片布局、输入控件与交互、实体集合的首选（字段与动作见 Rich UI 说明）；替代普通 GFM 主表格与纯文本报告。',
   '- ```pills：小号注释/标签，明显小于正文。一行一个 `[blue] 文本` 或 JSON [{"text":"…","tone":"green"}]。8 色：blue/cyan/green/amber/red/purple/pink/gray；不要用药丸拼表格。',
-  '- ```ptable / ```otable：兼容入口，只渲染普通无框表格；新回答优先原生 GFM。',
+  '- ```ptable / ```otable：兼容旧版围栏，仅渲染普通无框表格；新回答不把它们或 GFM 表用作主表格。',
   '- ```hero：{"eyebrow":"…","title":"…","subtitle":"可选","points":[{"text":"…","tone":"blue"}]}（开场结论，大标题+重点）。',
   '- ```callout：{"tone":"amber","title":"…","body":"…","bullets":["…"]}（提醒、易错点、直觉）。',
   '- ```knowledge：{"title":"…","cards":[{"title":"…","subtitle":"可选","tone":"blue","body":"…","sections":[{"title":"…","body":"…","bullets":["…"],"formula":"…"}],"pills":["…"],"footer":"…"}]}（多彩知识卡）。',
   '- ```svg：直接写带 viewBox 的完整 SVG，或 JSON {"svg":"<svg …>","title":"…","caption":"…","pills":[{"text":"…","tone":"blue"}]}；浅底深字、明确色块，禁止 script/foreignObject/外链事件。用于示意图、坐标图、流程图。',
   '- ```img：{"url":"https://…","alt":"…","caption":"…","source":"https://…"}；```gallery：{"title":"…","images":[{"url":"…","caption":"…"}]}。只放真实 http(s) 图并注明来源。',
   '- LaTeX：正文、表格及各卡片文字均支持 $...$ / $$...$$；写进 JSON 时反斜杠双写。',
-  '配图：概念直观化、实物装置、地图、人物/历史图、流程示意等需要时，主动调用 web_image_search 取真实 URL 后用 Markdown 图片或 ```img/```gallery 展示并注明来源；没有合适的就改用 ```svg，不编造 URL。',
+  '配图：概念直观化、实物装置、地图、人物/历史图、流程示意等需要时，主动调用 web_image_search 取真实 URL，优先用 rich-ui 的 image / image-group 或 ```img/```gallery 带说明与来源展示；不要只贴一张裸 Markdown 图片，没有合适图片就改用 svg 自绘，不编造 URL。',
 ].join('\n')
 
 function sendJson(res, status, value) {
@@ -194,7 +197,7 @@ export async function searchCommons(q, count = 6, fetchImpl = fetch) {
   const api = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=' + limit + '&gsrsearch=' + encodeURIComponent(q) + '&prop=imageinfo&iiprop=url&iiurlwidth=1200'
   const res = await fetchImpl(api, {
     signal: AbortSignal.timeout(12000),
-      headers: { 'user-agent': 'dsh-teaching-preset/0.4.1 (image search fallback)' },
+      headers: { 'user-agent': 'dsh-teaching-preset/0.4.2 (image search fallback)' },
   })
   if (!res.ok) throw new Error('commons status ' + res.status)
   const data = await res.json()

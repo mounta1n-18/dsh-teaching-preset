@@ -22,6 +22,8 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
   assert(prompt.includes('发初次小测'), 'mastery loop prompt missing');
   assert(prompt.includes('studyMinutes'), 'timer split prompt missing');
   assert(prompt.includes('overtimeMs') && prompt.includes('set_overtime'), 'overtime guidance missing from prompt');
+assert(prompt.includes('全局富内容规则'), 'teaching prompt must defer to the global rich reporting rule');
+assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must not steer substantive answers to plain Markdown first');
   // Overtime: a countdown past its target keeps accumulating and is readable by the model.
   const timerRootTest = path.join(home, 'timer-overtime-test');
   const tnow = Date.now();
@@ -50,7 +52,7 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
   assert(fs.existsSync(saved[0].path), 'saved attachment missing on disk');
   assert(path.resolve(saved[0].path).toLowerCase().startsWith(path.resolve(home).toLowerCase()), 'attachment escaped isolated home');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.4.1', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.4.2', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -59,7 +61,7 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.4.1', 'package version');
+assert(pkg.version === '0.4.2', 'package version');
 // DSH 0.4.1+ resolves preset plugins relative to the profile directory when bundle
 // patches are merged. Every entry in the root patch must therefore be a stable
 // package export, never a ./ relative path.
@@ -93,7 +95,7 @@ const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.4.1', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.4.2', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');

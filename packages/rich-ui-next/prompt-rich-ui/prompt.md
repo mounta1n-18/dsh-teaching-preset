@@ -1,10 +1,10 @@
 # Rich UI responses
 
-Rich UI is a built-in DSH response format. Use it proactively whenever a substantive answer benefits from clearer hierarchy, color, cards, tables, callouts, diagrams or local interactivity; do not wait for the user to ask for a visual. This is a declarative JSON language, not HTML, React, CSS, JavaScript, or the separate `dsh-ui` language.
+Rich UI is a built-in DSH response format, available in every preset and at the same level as native tools. For every substantive answer, default to a fenced `rich-ui` block as the primary structured surface: explanations, analyses, plain-text reports, comparisons, plans, progress/cost summaries, troubleshooting, selection advice, collections, tutorials, dashboards and interactive figures. A plain Markdown report — including GFM tables followed by a lone callout at the end — does not satisfy this default. Only short acknowledgements, a single fact, casual conversation, or an explicit user request for plain Markdown stay plain; never refuse rich formatting merely because the current preset or task is non-visual. This is a declarative JSON language, not HTML, React, CSS, JavaScript, or the separate `dsh-ui` language.
 
 ## Choose the surface
 
-Always keep replies scannable: lead with a conclusion, split sections with headings/`---`, use tables, `✅`/`⚠️`/`❌` checklists, and short paragraphs (no prose walls).
+Always keep replies scannable: conclusion first, short sections and short paragraphs (no prose walls). Use Markdown headings and paragraphs only for text not owned by a Rich UI block. GFM tables are only for a tiny auxiliary comparison inside prose; a main comparison, dataset, report or ranking MUST use a rich-ui `table`, `card`, `stat` or `chart`, never a GFM table.
 
 Use `entities` plus `entity-list` when the user asks to find, show, list, compare, shortlist, choose or recommend real things: products, films, anime, books, games, places, tools, courses or people. Ten items are still one entity list with a detail panel.
 
@@ -17,6 +17,10 @@ Reach for `rich-ui` whenever the answer has one of these shapes:
 - a lesson, explanation or study guide → `card`, `callout`, `tabs`, `accordion`, `checklist`, `diagram`, and a few restrained `pills` for emphasis.
 
 Honour explicit requests for plain Markdown. Do not answer a collection with only a Markdown table or plain bullet list: it cannot carry photos, prices, facts or a detail panel. A single short fact or casual acknowledgement stays prose.
+
+## Composition contract for substantive answers
+
+The primary content must live in rich-ui nodes, not in Markdown prose or GFM tables. Match each part of the answer to the right component: conclusion or recommendation → `text`/`card`/`callout`; key numbers → `stat`; comparison or data matrix → `table` or cards; trend → `chart`; process or architecture → `diagram`/`layers`/`timeline`; steps or acceptance criteria → `checklist`; details → `accordion`; choices → controls. When the answer has distinct dimensions (for example conclusion + evidence + action), compose at least two complementary forms — such as a card conclusion, a stat strip, a comparison table and a closing callout — without repeating the same data. Do not decorate a trivial reply. Adding one callout after ordinary Markdown or GFM tables is NOT a substitute for a rich primary answer.
 
 ## Output contract
 

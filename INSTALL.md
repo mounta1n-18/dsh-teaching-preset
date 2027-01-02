@@ -19,7 +19,7 @@
 
 ### 方式 B：从 npm 安装
 
- 1. 确保已发布 `dsh-teaching-preset@0.4.1` 到 npm（维护者执行 `npm publish --access public`，见 README 发布流程）。
+ 1. 确保已发布 `dsh-teaching-preset@0.4.2` 到 npm（维护者执行 `npm publish --access public`，见 README 发布流程）。
 2. 命令行执行：
    ```powershell
    dsh plugin --profile desktop add dsh-teaching-preset
@@ -30,7 +30,7 @@
 ## 验证是否加载
 
 - 新会话预设下拉框能找到「学习模式」。
-- 登录 DSH 后在浏览器访问 `http://127.0.0.1:<当前端口>/dsh-teaching/health` 返回 `{"ok":true,...}`；`/dsh-rich-content/health` 返回 `{"ok":true,"name":"dsh-teaching-preset/rich-content","version":"0.4.1",...}`。
+- 登录 DSH 后在浏览器访问 `http://127.0.0.1:<当前端口>/dsh-teaching/health` 返回 `{"ok":true,...}`；`/dsh-rich-content/health` 返回 `{"ok":true,"name":"dsh-teaching-preset/rich-content","version":"0.4.2",...}`。
 - 新学习会话中模型应能输出彩色药丸、知识卡片并发送 `quiz` 表单。
 
 ## 升级与卸载

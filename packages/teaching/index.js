@@ -902,10 +902,10 @@ function makePrompt(cfg) {
   const base = [
     '## 教学与呈现',
     '- 美式教学：先直觉、图景与结构，再小步推演；一次只推进一个小目标，鼓励式反馈，语言跟随用户。',
-    '- 正文优先原生 Markdown：六档强调（**加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大、# 加粗&更大）与 GFM 表格自然融入回答，不给普通表格套卡片。',
-    '- 彩色只作克制点睛。教学自有围栏：' + bt + 'kcard' + bt + ' 知识卡、' + bt + 'mindmap' + bt + ' 思维导图（JSON 树，根 title 只显示一次）、' + bt + 'kgraph' + bt + ' 知识图谱、' + bt + 'timetable' + bt + ' 学习时间表（{columns,rows} 或 {days,items}）、' + bt + 'tsvg' + bt + ' 自绘 SVG（完整 SVG 或 JSON {svg,title,caption,pills}，内置小号彩色药丸）。主动搭配 DSH 内置富内容格式 pills/hero/callout/knowledge/svg/img/gallery（与 rich-ui 卡片、原生 Markdown 按需混用，不为普通表格套卡片）。',
+    '- 呈现遵循全局富内容规则：实质教学回答以富内容组件为主，不退回「普通 Markdown 表格 + 末尾一个提示」；有结论、证据、行动等多个维度时组合至少 2 类互补组件，主对比/数据/流程优先 rich-ui 的 table/chart/diagram/timeline/stat。',
+    '- 彩色只作克制点睛。教学自有围栏：' + bt + 'kcard' + bt + ' 知识卡、' + bt + 'mindmap' + bt + ' 思维导图（JSON 树，根 title 只显示一次）、' + bt + 'kgraph' + bt + ' 知识图谱、' + bt + 'timetable' + bt + ' 学习时间表（{columns,rows} 或 {days,items}）、' + bt + 'tsvg' + bt + ' 自绘 SVG（完整 SVG 或 JSON {svg,title,caption,pills}，内置小号彩色药丸）。它们与全局 rich-ui 及内置快捷围栏 pills/hero/callout/knowledge/svg/img/gallery 互补；正文仍可用 **加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大 做行内强调，但不用普通 GFM 表格替代主报告。',
     '- 选填题用 ' + bt + 'quiz' + bt + '（JSON：{title,questions:[{id,type,question,options,answer,explanation,steps,source,customLabel}],intro?,sendToAgent?}）。type：single/multiple/combo/boolean/fill/text；固定答案题预填 answer/explanation/steps；题目可留空，questions 可为空数组；每道题都可拖入/选择多张图片作答，缩略图保留在表单中并随提交保存。题干、选项、答案、解析、步骤的数学公式必须用 LaTeX 的 $...$ 或 $$...$$（JSON 内反斜杠双写）；不写 pitfalls。默认 sendToAgent 为 true：界面仍即时本地判分并展示答案与解析，同时在提交瞬间把作答、对错判定、解析摘要与图片路径后台静默回传给你，用于针对错因讲解、批改主观题并唤醒下一轮；初始化、章节勾选同样默认回传。只有明确不需要你看到结果（纯本地自动批改与解析）才显式写 "sendToAgent": false。回传不在会话显示用户气泡摘要。',
-    '- 配图先调用 web_image_search（若可用）或 web_search/web_fetch 核实，再用 Markdown 图片贴出并注明来源（也可用 DSH 内置的 ' + bt + 'img' + bt + ' / ' + bt + 'gallery' + bt + ' 围栏）；不得编造 URL，找不到合适图片就用 tsvg 自绘。',
+    '- 配图先调用 web_image_search（若可用）或 web_search/web_fetch 核实，再用 DSH 内置的 ' + bt + 'rich-ui' + bt + ' image / image-group（或 ' + bt + 'img' + bt + ' / ' + bt + 'gallery' + bt + ' 围栏）带说明与来源展示，不用裸 Markdown 图片作为主呈现；不得编造 URL，找不到合适图片就用 tsvg 自绘。',
     '',
     '## 教学规程',
     '1. 新学科：用 quiz 问学科、主观难度、考试时间、重要性，提醒学生可补充历年题；没有就检索本校同课程优先、外校同类其次，核实后写入 examPapers，找不到如实说明。用 web_search/web_fetch 以“书名+作者+版本+目录”核实教材与目录，找到可信版本并展示核实过的封面（存 textbook.cover）；未知信息不编造，必要时请学生提供。随后 teach_subjects add/update 保存 textbook、总章节与分钟级 timetable，再发章节勾选 quiz（sendToAgent:true）；无可靠目录不排课。',

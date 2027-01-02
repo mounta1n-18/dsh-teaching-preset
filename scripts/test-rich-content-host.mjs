@@ -33,11 +33,17 @@ function png(body) { return res(body || PNG, { headers: { 'content-type': 'image
 // ---------------- Host side ----------------
 await test('host constants and guide', () => {
   eq(rich.PLUGIN_NAME, 'dsh-teaching-preset/rich-content');
-eq(rich.PLUGIN_VERSION, '0.4.1');
+eq(rich.PLUGIN_VERSION, '0.4.2');
   eq(rich.FENCE_LANGS.join(','), 'pills,ptable,otable,hero,callout,knowledge,svg,img,gallery');
   for (const lang of rich.FENCE_LANGS) includes(rich.GUIDE, lang);
   includes(rich.GUIDE, 'web_image_search');
   includes(rich.GUIDE, '8 色');
+  includes(rich.GUIDE, '默认汇报规则（必须遵守）');
+  includes(rich.GUIDE, '不能停在');
+  includes(rich.GUIDE, '至少组合 2 类互补组件');
+  includes(rich.GUIDE, '不再以 GFM 表格');
+  assert(!rich.GUIDE.includes('不必为普通表格套卡片'), 'must not tell the model plain GFM tables are fine by default');
+  assert(!rich.GUIDE.includes('新回答优先原生 GFM'), 'must not prefer native GFM over rich tables');
 });
 await test('decodeHtml named/decimal/hex/invalid', () => {
   eq(rich.decodeHtml('a&amp;b&lt;c&gt;d&quot;e&#39;f&nbsp;g &#65; &#x4e2d;'), 'a&b<c>d"e\'f g A 中');
