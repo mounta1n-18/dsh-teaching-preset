@@ -435,15 +435,6 @@ window.__ModuleLoader__.load({
 
     // ---------- quiz ----------
     const QUIZ_TYPES = { single: '单选', multiple: '多选', combo: '单选+自填', boolean: '判断', fill: '填空', text: '主观' };
-    const WRONG_KEY = 'dsh-teaching:wrongbook:v1';
-    function readWrongbook() { try { const v = JSON.parse(localStorage.getItem(WRONG_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } }
-    function addWrong(entry) {
-      try {
-        const list = readWrongbook();
-        list.unshift({ ...entry, savedAt: Date.now() });
-        localStorage.setItem(WRONG_KEY, JSON.stringify(list.slice(0, 200)));
-      } catch {}
-    }
     function normalizeOptions(q) {
       const type = q.type;
       if (type === 'boolean') {
@@ -566,10 +557,6 @@ window.__ModuleLoader__.load({
       const s = String(value == null ? '' : value).trim();
       return s || '（未作答）';
     }
-    function wrongOf(raw, q, value) {
-      return { title: raw && raw.title ? raw.title : '随堂练习', question: q.question, type: q.type, options: q.options, answer: q.answer, explanation: q.explanation, steps: q.steps, source: q.source, yourAnswer: selectedLabel(q, value) };
-    }
-
     function AnswerComposer(props) {
       const { q, text, images, submitted, busy, dragOver, notice, onText, onFiles, onRemove, onDragEnter, onDragLeave, onDrop } = props;
       const taRef = useRef(null);
@@ -650,11 +637,11 @@ window.__ModuleLoader__.load({
       });
       const [submitted, setSubmitted] = useState(() => Boolean(savedState && savedState.submitted));
       const [images, setImages] = useState(() => savedState && savedState.images && typeof savedState.images === 'object' ? savedState.images : {});
+      const [collapsed, setCollapsed] = useState(false);
       const originalsRef = useRef(new Map());
       const [dragQ, setDragQ] = useState(null);
       const [busyQ, setBusyQ] = useState(null);
       const [imgNotice, setImgNotice] = useState({});
-      const [self, setSelf] = useState({});
       const [sent, setSent] = useState(false);
       const [sendError, setSendError] = useState(false);
       useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify({ answers, submitted, images, notes })); } catch {} }, [answers, submitted, images, notes, storeKey]);
@@ -725,11 +712,8 @@ window.__ModuleLoader__.load({
         const next = cur.includes(idx) ? cur.filter((x) => x !== idx) : [...cur, idx].sort((a, b) => a - b);
         setAnswer(q, next);
       };
-      const markWrong = (q) => { addWrong(wrongOf(raw, q, answers[q.id])); setSelf((p) => ({ ...p, [q.id]: 'wrong' })); };
-      const markMastered = (q) => setSelf((p) => ({ ...p, [q.id]: 'mastered' }));
       const submit = () => {
         setSubmitted(true);
-        questions.forEach((q, i) => { if (results[i].correct === false) addWrong(wrongOf(raw, q, answers[q.id])); });
         if (normalized.sendToAgent) {
           try {
             const lines = ['【表单作答】' + normalized.title];
@@ -765,17 +749,40 @@ window.__ModuleLoader__.load({
           } catch { setSendError(true); }
         }
       };
-      const reset = () => { setAnswers({}); setNotes({}); setImages({}); originalsRef.current.clear(); setImgNotice({}); setSubmitted(false); setSelf({}); setSent(false); setSendError(false); };
+      const reset = () => { setAnswers({}); setNotes({}); setImages({}); originalsRef.current.clear(); setImgNotice({}); setSubmitted(false); setSent(false); setSendError(false); };
+      const toggleCollapsed = () => setCollapsed((v) => !v);
+      const collapseButton = h('button', { type: 'button', className: 'tch-btn ghost', style: { padding: '3px 11px', fontSize: 12, borderRadius: 999 }, 'aria-expanded': collapsed ? 'false' : 'true', onClick: toggleCollapsed }, collapsed ? '展开' : '收起');
+      // The host composer listens for drag events on document and keeps its own
+      // depth counter. Stop those events at the quiz boundary and reset the host
+      // overlay through its native window dragend listener when the drag enters
+      // or is consumed here, so an in-quiz drop never leaves DSH blurred behind
+      // “文件或图片拖动到此处即可添加”.
+      const resetHostDrag = () => { try { window.dispatchEvent(new Event('dragend')); } catch {} };
+      const hasFiles = (e) => Boolean(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
 
       if (!questions.length) {
-        if (!normalized.sendToAgent) return h('div', { className: 'tch-root tch-card' }, h('div', { className: 'tch-muted' }, '表单里还没有题目（questions 为空）。'));
+        if (!normalized.sendToAgent) return h('div', { className: 'tch-root tch-card' },
+          h('div', { className: 'tch-head' },
+            h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
+            h('div', { className: 'tch-row' }, h(Pill, { tone: 'gray' }, '0 题'), collapseButton)
+          ),
+          collapsed ? null : h('div', { className: 'tch-muted' }, '表单里还没有题目（questions 为空）。')
+        );
         return h('div', { className: 'tch-root tch-card' },
-          h('div', { className: 'tch-head' }, h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })), submitted ? h(Pill, { tone: sendError ? 'red' : (sent ? 'green' : 'gray') }, sendError ? '未送达' : (sent ? '老师已收到' : '已提交')) : h(Pill, { tone: 'purple' }, '空表单')),
-          h('div', { className: 'tch-muted', style: { marginBottom: 12 } }, '此表单没有题目，可以直接提交跳过。'),
-          submitted ? h('div', { className: 'tch-row', style: { justifyContent: 'space-between' } },
-            sendError ? h(Pill, { tone: 'red' }, '未送达，请重试') : null,
-            h('button', { type: 'button', className: 'tch-btn ghost', onClick: reset }, '重新作答')
-          ) : h('button', { type: 'button', className: 'tch-btn primary block', onClick: submit }, '直接提交')
+          h('div', { className: 'tch-head' },
+            h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
+            h('div', { className: 'tch-row' },
+              submitted ? h(Pill, { tone: sendError ? 'red' : (sent ? 'green' : 'gray') }, sendError ? '未送达' : (sent ? '老师已收到' : '已提交')) : h(Pill, { tone: 'purple' }, '空表单'),
+              collapseButton
+            )
+          ),
+          collapsed ? null : [
+            h('div', { key: 'empty', className: 'tch-muted', style: { marginBottom: 12 } }, '此表单没有题目，可以直接提交跳过。'),
+            submitted ? h('div', { key: 'done', className: 'tch-row', style: { justifyContent: 'space-between' } },
+              sendError ? h(Pill, { tone: 'red' }, '未送达，请重试') : null,
+              h('button', { type: 'button', className: 'tch-btn ghost', onClick: reset }, '重新作答')
+            ) : h('button', { key: 'submit', type: 'button', className: 'tch-btn primary block', onClick: submit }, '直接提交')
+          ]
         );
       }
 
@@ -784,11 +791,13 @@ window.__ModuleLoader__.load({
           h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
           h('div', { className: 'tch-row' },
             h(Pill, { tone: 'gray' }, questions.length + ' 题'),
-            submitted ? h(Pill, { tone: correctCount === autoCount && wrongCount === 0 ? 'green' : 'orange' }, '已提交') : (normalized.sendToAgent ? h(Pill, { tone: 'purple' }, '提交后发送给老师') : h(Pill, { tone: 'gray' }, '仅本地判分'))
+            submitted ? h(Pill, { tone: correctCount === autoCount && wrongCount === 0 ? 'green' : 'orange' }, '已提交') : (normalized.sendToAgent ? h(Pill, { tone: 'purple' }, '提交后发送给老师') : h(Pill, { tone: 'gray' }, '仅本地判分')),
+            collapseButton
           )
         ),
-        normalized.intro ? h('div', { className: 'tch-sub', style: { marginBottom: 8 } }, h(MathText, { text: normalized.intro })) : null,
-        questions.map((q, qi) => {
+        collapsed ? null : [
+          normalized.intro ? h('div', { key: 'intro', className: 'tch-sub', style: { marginBottom: 8 } }, h(MathText, { text: normalized.intro })) : null,
+          questions.map((q, qi) => {
           const value = answers[q.id];
           const res = results[qi];
           const label = QUIZ_TYPES[q.type] || q.type;
@@ -848,10 +857,7 @@ window.__ModuleLoader__.load({
             q.explanation ? h('div', { style: { marginTop: 6 } }, h('b', null, '解析：'), h(MathText, { text: q.explanation, inline: false })) : null,
             q.steps.length ? h('div', { style: { marginTop: 6 } }, h('b', null, '解题步骤：'), h('ol', { style: { margin: '4px 0 0', paddingLeft: 20 } }, q.steps.map((s, si) => h('li', { key: si, style: { margin: '2px 0' } }, h(MathText, { text: s, inline: false }))))) : null,
             q.source ? h('div', { style: { marginTop: 6 } }, h('b', null, '来源：'), isUrl(q.source) ? h('a', { className: 'tch-link', href: q.source, target: '_blank', rel: 'noreferrer noopener' }, q.source) : q.source) : null,
-            q.type === 'text' ? h('div', { className: 'tch-row', style: { marginTop: 10 } },
-              h('button', { type: 'button', className: 'tch-btn' + (self[q.id] === 'mastered' ? ' primary' : ''), onClick: () => markMastered(q) }, '已掌握'),
-              h('button', { type: 'button', className: 'tch-btn' + (self[q.id] === 'wrong' ? ' primary' : ''), onClick: () => markWrong(q) }, '加入错题')
-            ) : null
+            null
           ) : null;
           return h('div', { className: 'tch-q', key: q.id },
             h('div', { className: 'tch-qtitle' },
@@ -863,25 +869,26 @@ window.__ModuleLoader__.load({
               key: 'composer-' + q.id, q, text: notes[q.id] == null ? '' : notes[q.id], images: images[q.id] || [], submitted,
               busy: busyQ === q.id, dragOver: dragQ === q.id, notice: imgNotice[q.id] || '',
               onText: (value) => setNote(q, value), onFiles: (files) => addImages(q, files), onRemove: (imgId) => removeImage(q, imgId),
-              onDragEnter: (e) => { if (submitted) return; if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); setDragQ(q.id); } },
-              onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragQ((cur) => cur === q.id ? null : cur); },
-              onDrop: (e) => { e.preventDefault(); e.stopPropagation(); setDragQ(null); if (!submitted) addImages(q, e.dataTransfer && e.dataTransfer.files); }
+              onDragEnter: (e) => { if (submitted || !hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); try { e.dataTransfer.dropEffect = 'copy'; } catch {} if (dragQ !== q.id) { resetHostDrag(); setDragQ(q.id); } },
+              onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) { e.stopPropagation(); setDragQ((cur) => cur === q.id ? null : cur); } },
+              onDrop: (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.stopPropagation(); resetHostDrag(); setDragQ(null); if (!submitted) addImages(q, e.dataTransfer && e.dataTransfer.files); }
             }),
             ansBlock
           );
-        }),
-        submitted ? h('div', { className: 'tch-fade', style: { marginTop: 18, paddingTop: 18, borderTop: '1px solid var(--tch-border2)' } },
+          }),
+          submitted ? h('div', { key: 'result', className: 'tch-fade', style: { marginTop: 18, paddingTop: 18, borderTop: '1px solid var(--tch-border2)' } },
           h('div', { className: 'tch-row', style: { justifyContent: 'space-between', marginBottom: 12, gap: 8 } },
             autoCount > 0 ? h('div', { className: 'tch-row', style: { gap: 10 } },
               h('span', { style: { fontSize: 24, fontWeight: 800, letterSpacing: '-.01em', lineHeight: 1.3, color: wrongCount === 0 ? '#1a9c6b' : 'var(--tch-text)' } }, '得分：' + correctCount + '/' + autoCount),
-              wrongCount > 0 ? h(Pill, { tone: 'red' }, '错 ' + wrongCount + ' 题 · 已收录错题本') : (autoCount > 0 ? h(Pill, { tone: 'green' }, '全部正确') : null)
+              wrongCount > 0 ? h(Pill, { tone: 'red' }, '错 ' + wrongCount + ' 题') : (autoCount > 0 ? h(Pill, { tone: 'green' }, '全部正确') : null)
             ) : h('span', { style: { fontSize: 16, fontWeight: 700 } }, '主观题请看参考答案自评'),
             normalized.sendToAgent ? (sendError ? h(Pill, { tone: 'red' }, '未送达，请重试') : (sent ? h(Pill, { tone: 'green' }, '老师已收到') : null)) : null
           ),
           h('button', { type: 'button', className: 'tch-btn ghost block', onClick: reset }, '重新作答')
-        ) : h('div', { style: { marginTop: 18 } },
+          ) : h('div', { key: 'submit', style: { marginTop: 18 } },
           h('button', { type: 'button', className: 'tch-btn primary block', onClick: submit }, normalized.sendToAgent ? '提交' : '提交并查看解析')
-        )
+          )
+        ]
       );
     }
 
@@ -1702,7 +1709,7 @@ window.__ModuleLoader__.load({
       const focusOrigin = useRef({ x: 0, y: 0 });
       const [bloom, setBloom] = useState(0);
       const [finished, setFinished] = useState(false);
-      const [focusDock, setFocusDock] = useState(() => { try { const d = localStorage.getItem('dsh-teaching:timer-dock:v3'); return d === 'left' || d === 'center' || d === 'right' ? d : 'center'; } catch { return 'center'; } });
+      const [focusDock, setFocusDock] = useState(() => { try { const d = localStorage.getItem('dsh-teaching:timer-dock:v4'); return d === 'left' || d === 'center' || d === 'right' ? d : 'center'; } catch { return 'center'; } });
       const overlayRef = useRef(null);
       const [data, setData] = useState(null);
       const [error, setError] = useState('');
@@ -1772,7 +1779,7 @@ window.__ModuleLoader__.load({
 
       useEffect(() => () => { if (commitRef.current) clearTimeout(commitRef.current); }, []);
       useEffect(() => { if (pos) { try { localStorage.setItem('dsh-teaching:timer-pos:v1', JSON.stringify(pos)); } catch {} } }, [pos]);
-      useEffect(() => { try { localStorage.setItem('dsh-teaching:timer-dock:v3', focusDock); } catch {} }, [focusDock]);
+      useEffect(() => { try { localStorage.setItem('dsh-teaching:timer-dock:v4', focusDock); } catch {} }, [focusDock]);
       useEffect(() => { if (!timer || timer.mode !== 'countdown' || timer.status === 'idle') setFinished(false); }, [timer]);
       useEffect(() => {
         const clamp = () => {

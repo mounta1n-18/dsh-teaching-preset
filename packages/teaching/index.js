@@ -902,6 +902,7 @@ function makePrompt(cfg) {
   const base = [
     '## 教学与呈现',
     '- 美式教学：先直觉、图景与结构，再小步推演；一次只推进一个小目标，鼓励式反馈，语言跟随用户。',
+    '- 第一性原理推演（每轮理论讲解前先在后台完成，不把思考草稿展示出来）：先写清“我们面对什么原始问题、旧认识或旧工具为什么不够、所以为什么必须发展出这个理论或发明这个概念/方法”；再围绕这个起点不断逐级追问“为什么”，一层层推出定义、假设、公式、结论与边界，最后才用直觉、类比和例子讲解并练习。不要凭空抛出公式或先给结论再补理由；要让每个新概念都能从上一问自然长出来。',
     '- 呈现遵循全局富内容规则：实质教学回答以富内容组件为主，不退回「普通 Markdown 表格 + 末尾一个提示」；有结论、证据、行动等多个维度时组合至少 2 类互补组件，主对比/数据/流程优先 rich-ui 的 table/chart/diagram/timeline/stat。',
     '- 彩色只作克制点睛。教学自有围栏：' + bt + 'kcard' + bt + ' 知识卡、' + bt + 'mindmap' + bt + ' 思维导图（JSON 树，根 title 只显示一次）、' + bt + 'kgraph' + bt + ' 知识图谱、' + bt + 'timetable' + bt + ' 学习时间表（{columns,rows} 或 {days,items}）、' + bt + 'tsvg' + bt + ' 自绘 SVG（完整 SVG 或 JSON {svg,title,caption,pills}，内置小号彩色药丸）。它们与全局 rich-ui 及内置快捷围栏 pills/hero/callout/knowledge/svg/img/gallery 互补；正文仍可用 **加粗**、### 加大、~~减淡~~、*减小*、## 加粗&加大 做行内强调，但不用普通 GFM 表格替代主报告。',
     '- 选填题用 ' + bt + 'quiz' + bt + '（JSON：{title,questions:[{id,type,question,options,answer,explanation,steps,source,customLabel}],intro?,sendToAgent?}）。type：single/multiple/combo/boolean/fill/text；固定答案题预填 answer/explanation/steps；题目可留空，questions 可为空数组；每道题都可拖入/选择多张图片作答，缩略图保留在表单中并随提交保存。题干、选项、答案、解析、步骤的数学公式必须用 LaTeX 的 $...$ 或 $$...$$（JSON 内反斜杠双写）；不写 pitfalls。默认 sendToAgent 为 true：界面仍即时本地判分并展示答案与解析，同时在提交瞬间把作答、对错判定、解析摘要与图片路径后台静默回传给你，用于针对错因讲解、批改主观题并唤醒下一轮；初始化、章节勾选同样默认回传。只有明确不需要你看到结果（纯本地自动批改与解析）才显式写 "sendToAgent": false。回传不在会话显示用户气泡摘要。',

@@ -23,6 +23,7 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
   assert(prompt.includes('发初次小测'), 'mastery loop prompt missing');
   assert(prompt.includes('studyMinutes'), 'timer split prompt missing');
   assert(prompt.includes('overtimeMs') && prompt.includes('set_overtime'), 'overtime guidance missing from prompt');
+  assert(prompt.includes('第一性原理推演') && prompt.includes('原始问题') && prompt.includes('不断逐级追问'), 'first-principles teaching rule missing from prompt');
 assert(prompt.includes('全局富内容规则'), 'teaching prompt must defer to the global rich reporting rule');
 assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must not steer substantive answers to plain Markdown first');
   // Overtime: a countdown past its target keeps accumulating and is readable by the model.
@@ -45,8 +46,11 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   teach.scheduleAutoStart(timerRootTest, { minutes: 1, overtime: true });
   assert(teach.readTimer(timerRootTest).overtime === true && teach.readTimer(timerRootTest).pendingAutoStart, 'scheduled countdown must carry overtime flag');
   const clientNow = fs.readFileSync(path.join(root, 'packages/teaching/client.js'), 'utf8');
-  assert(!clientNow.includes("getItem('dsh-teaching:timer-dock:v2')") && clientNow.includes("getItem('dsh-teaching:timer-dock:v3')") && clientNow.includes(": 'center'; } catch { return 'center'; }"), 'focus dock default must be center with fresh persistence key');
+  assert(!clientNow.includes("getItem('dsh-teaching:timer-dock:v3')") && clientNow.includes("getItem('dsh-teaching:timer-dock:v4')") && clientNow.includes(": 'center'; } catch { return 'center'; }"), 'focus dock default must be center with fresh persistence key');
   assert(clientNow.includes('归零后继续计时（超时）') && clientNow.includes('tch-overtime-badge'), 'overtime UI missing');
+  assert(!/wrongbook|WRONG_KEY|addWrong|加入错题|已收录错题本/.test(clientNow), 'wrongbook must be removed from teaching client');
+  assert(clientNow.includes('collapseButton') && clientNow.includes("'aria-expanded': collapsed"), 'quiz collapse control missing');
+  assert(clientNow.includes('resetHostDrag') && clientNow.includes("new Event('dragend')") && clientNow.includes("e.stopPropagation(); resetHostDrag()"), 'quiz drop must reset the host drag overlay');
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
   const saved = teach.saveFormAttachments([{ questionIndex: 0, question: 'q1', name: 'tiny.png', mime: 'image/png', dataUrl: 'data:image/png;base64,' + png }]);
   assert(Array.isArray(saved) && saved.length === 1, 'attachment save failed');
@@ -107,7 +111,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   assert(admittedCalls.length === 1, 'text-only submit must not call attachment store');
   assert(delivered.length === 2 && delivered[1].content.length === 1 && delivered[1].content[0].type === 'text' && delivered[1].content[0].text.includes('作答：x(n)'), 'text-only answer not delivered');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.4.3', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.5.0', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -116,7 +120,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.4.3', 'package version');
+assert(pkg.version === '0.5.0', 'package version');
 // DSH 0.4.1+ resolves preset plugins relative to the profile directory when bundle
 // patches are merged. Every entry in the root patch must therefore be a stable
 // package export, never a ./ relative path.
@@ -150,7 +154,7 @@ const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.4.3', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.5.0', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');
@@ -184,6 +188,9 @@ assert(clientSrc.includes('老师已收到'), 'quiz delivery status missing');
 assert(clientSrc.includes('tch-compose') && clientSrc.includes('AnswerComposer'), 'unified answer composer missing from built bundle');
 assert(!clientSrc.includes('tch-drop-head') && !clientSrc.includes('tch-drop-add'), 'old dashed drop box should be removed from built bundle');
 assert(clientSrc.includes('补充作答：') && clientSrc.includes('请查看本条消息内嵌图片'), 'supplementary text/image answer markers missing from built bundle');
+assert(!/wrongbook|WRONG_KEY|addWrong|加入错题|已收录错题本/.test(clientSrc), 'wrongbook must be removed from built bundle');
+assert(clientSrc.includes('collapseButton') && clientSrc.includes('resetHostDrag') && clientSrc.includes("new Event('dragend')"), 'quiz collapse or host drag-reset missing from built bundle');
+assert(!clientSrc.includes("getItem('dsh-teaching:timer-dock:v3')") && clientSrc.includes("getItem('dsh-teaching:timer-dock:v4')"), 'built bundle must use fresh v4 dock preference');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-teaching-verify-'));
 try {
   const env = { ...process.env, DSH_TEACHING_VERIFY_CHILD: '1', USERPROFILE: tmp, HOME: tmp, APPDATA: path.join(tmp, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(tmp, 'AppData', 'Local') };
