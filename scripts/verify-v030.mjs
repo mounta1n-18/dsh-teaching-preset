@@ -50,7 +50,7 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
   assert(fs.existsSync(saved[0].path), 'saved attachment missing on disk');
   assert(path.resolve(saved[0].path).toLowerCase().startsWith(path.resolve(home).toLowerCase()), 'attachment escaped isolated home');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.4.0', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.4.1', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -59,7 +59,18 @@ if (process.env.DSH_TEACHING_VERIFY_CHILD === '1') {
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.4.0', 'package version');
+assert(pkg.version === '0.4.1', 'package version');
+// DSH 0.4.1+ resolves preset plugins relative to the profile directory when bundle
+// patches are merged. Every entry in the root patch must therefore be a stable
+// package export, never a ./ relative path.
+const rootPatch = fs.readFileSync(path.join(root, 'cordis.patch.yml'), 'utf8');
+assert(!/^\s+name:\s*['\"]?\.\.?\//m.test(rootPatch), 'root cordis.patch.yml must not use relative plugin entry paths');
+for (const entry of ['dsh-teaching-preset/rich-content', 'dsh-teaching-preset', 'dsh-teaching-preset/agent']) {
+  assert(rootPatch.includes('name: ' + entry) || rootPatch.includes("name: '" + entry + "'"), 'root patch missing package export entry ' + entry);
+}
+assert(pkg.exports['./agent'] === './agent.js' && fs.existsSync(path.join(root, pkg.exports['./agent'])), 'agent export target missing');
+assert(pkg.exports['./rich-content'] === './packages/rich-content/index.js' && fs.existsSync(path.join(root, pkg.exports['./rich-content'])), 'rich-content export target missing');
+assert(pkg.exports['.'] === './index.js' && fs.existsSync(path.join(root, pkg.exports['.'])), 'root export target missing');
 assert(pkg.private === false, 'package must not be private');
 assert(pkg.license === 'SEE LICENSE IN LICENSE', 'license field');
 assert(pkg.engines && pkg.engines.dsh === '>=0.4.0-rc.1 <0.4.2-0', 'engines.dsh');
@@ -82,7 +93,7 @@ const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.4.0', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.4.1', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');

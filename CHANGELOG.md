@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 — 2027-01-02
+
+### Fixed
+- DSH 0.4.1-alpha.2 合并 bundle 预设插件时按 profile 目录解析 `./agent.js`，导致 npm 安装的「学习模式」加载失败（`teaching-agent (./agent.js): never started`）。根 `cordis.patch.yml` 的 rich-content / teaching-preset / teaching-agent 入口现全部改用稳定包导出名 `dsh-teaching-preset/rich-content`、`dsh-teaching-preset`、`dsh-teaching-preset/agent`。
+- 自检新增根补丁相对路径禁令与包导出目标存在性断言。
+
 ## 0.4.0 — 2027-01-02
 
 ### Added
