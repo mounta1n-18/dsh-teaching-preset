@@ -2,11 +2,16 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.4.2**
+- 当前版本：**0.4.3**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
+
+### 0.4.3 修复
+- 全部题型的作答输入统一为窄输入框：随输入行数增宽、满行可读，支持直接打字、拖入或粘贴图片，不再显示突兀的虚线图片占位框。
+- 选择题、填空题、自选组合等题型的补充文字与作答图片都会随表单提交一起发送；图片通过 DSH 附件服务转为真正的图像内容块，模型可以直接看见图片，不再只收到本地路径。
+- 本地判分与解析保持不变；无图提交不经过附件服务，文字答案照常送达。
 
 ### 0.4.2 更新
 - 富内容汇报改为全局默认硬规则：在所有预设中，实质回答的主内容必须由富组件承载，禁止退回「普通 Markdown 正文 + GFM 表格 + 末尾一个 callout」；有多个维度时至少组合两类互补组件。
@@ -115,6 +120,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.4.2` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.4.3` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
 3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.4.2` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。

@@ -56,13 +56,18 @@ window.__ModuleLoader__.load({
       ".tch-answer.ok,.tch-answer.bad{border-left-color:transparent;}",
       ".tch-q{padding:12px 0;border-top:1px solid var(--tch-border2);}",
       ".tch-q:first-of-type{border-top:0;padding-top:2px;}",
-      ".tch-drop{position:relative;margin-top:8px;padding:8px 10px;border:1px dashed var(--tch-border);border-radius:11px;background:transparent;transition:border-color .16s ease,background .16s ease;}",
-      ".tch-drop.over{border-color:var(--tch-text2);background:var(--tch-fill);}",
-      ".tch-drop.done{border-style:solid;}",
-      ".tch-drop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--tch-text2);}",
-      ".tch-drop-add{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border:1px solid var(--tch-border);border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;color:var(--tch-text);transition:background .15s ease,transform .15s ease;}",
-      ".tch-drop-add:hover{background:var(--tch-fill);transform:translateY(-1px);}",
-      ".tch-drop-hint{margin-top:4px;font-size:12px;color:var(--tch-text3);}",
+      ".tch-compose{position:relative;max-width:100%;margin-top:8px;padding:6px 8px 6px 10px;border:1px solid var(--tch-border);border-radius:12px;background:var(--tch-bg);transition:width .18s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease;}",
+      ".tch-compose:focus-within{border-color:var(--tch-text3);box-shadow:0 0 0 3px var(--tch-fill);}",
+      ".tch-compose.over{border-color:var(--tch-text2);background:var(--tch-fill);}",
+      ".tch-compose.done{width:100%!important;background:var(--tch-bg2);}",
+      ".tch-compose-row{display:flex;align-items:flex-end;gap:6px;}",
+      ".tch-compose-input{flex:1;min-width:0;box-sizing:border-box;width:100%;min-height:30px;padding:3px 2px;border:0;outline:none;resize:none;overflow-y:auto;background:transparent;color:var(--tch-text);font-family:inherit;font-size:14px;line-height:1.5;}",
+      ".tch-compose-input::placeholder{color:var(--tch-text3);}",
+      ".tch-compose-add{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:1px solid transparent;border-radius:8px;color:var(--tch-text3);font-size:18px;line-height:1;cursor:pointer;transition:background .15s,color .15s,border-color .15s;}",
+      ".tch-compose-add:hover{background:var(--tch-fill);color:var(--tch-text);border-color:var(--tch-border);}",
+      ".tch-compose .tch-thumbs{margin-top:6px;gap:6px;}",
+      ".tch-compose .tch-thumb{width:56px;height:56px;border-radius:8px;}",
+      ".tch-compose .tch-thumb-x{top:3px;right:3px;width:20px;height:20px;font-size:14px;}",
       ".tch-drop-err{margin-top:4px;font-size:12px;color:#e5484d;}",
       ".tch-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;}",
       ".tch-thumb{position:relative;margin:0;width:84px;height:84px;border-radius:9px;overflow:hidden;border:1px solid var(--tch-border);background:var(--tch-bg2);animation:tch-pop .2s ease both;}",
@@ -565,6 +570,62 @@ window.__ModuleLoader__.load({
       return { title: raw && raw.title ? raw.title : '随堂练习', question: q.question, type: q.type, options: q.options, answer: q.answer, explanation: q.explanation, steps: q.steps, source: q.source, yourAnswer: selectedLabel(q, value) };
     }
 
+    function AnswerComposer(props) {
+      const { q, text, images, submitted, busy, dragOver, notice, onText, onFiles, onRemove, onDragEnter, onDragLeave, onDrop } = props;
+      const taRef = useRef(null);
+      const lines = String(text || '').split('\n');
+      const rows = Math.max(1, lines.length);
+      const longest = lines.reduce((m, line) => Math.max(m, line.length), 0);
+      // Starts as a narrow single-line box, then widens with more lines / longer text (and grows in height).
+      const width = submitted ? 100 : Math.max(50, Math.min(100, 50 + (rows - 1) * 16 + Math.max(0, longest - 14) * 0.7));
+      useEffect(() => {
+        const el = taRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = Math.min(180, Math.max(30, el.scrollHeight)) + 'px';
+      }, [text, width, images.length]);
+      const placeholder = q.type === 'fill' ? '输入答案；可拖入或粘贴过程图片'
+        : q.type === 'text' ? '写出你的思路或答案；可拖入或粘贴图片'
+          : q.type === 'combo' ? '自选答案或补充思路（可拖入/粘贴图片）'
+            : '补充思路或作答说明（可选）；支持拖入、粘贴图片';
+      const onPaste = (e) => {
+        if (submitted) return;
+        const dt = e.clipboardData;
+        if (!dt) return;
+        const files = [];
+        if (dt.files && dt.files.length) {
+          for (const f of Array.from(dt.files)) if (/^image\//i.test(f.type || '')) files.push(f);
+        }
+        if (!files.length && dt.items) {
+          for (const it of Array.from(dt.items)) {
+            if (it.kind === 'file' && /^image\//i.test(it.type || '')) { const f = it.getAsFile(); if (f) files.push(f); }
+          }
+        }
+        if (files.length) { e.preventDefault(); onFiles(files); }
+      };
+      return h('div', {
+        className: 'tch-compose' + (dragOver ? ' over' : '') + (submitted ? ' done' : ''),
+        style: { width: width + '%' },
+        onDragEnter, onDragOver: onDragEnter, onDragLeave, onDrop
+      },
+        h('div', { className: 'tch-compose-row' },
+          h('textarea', {
+            ref: taRef, className: 'tch-compose-input', rows: 1, value: text == null ? '' : text, readOnly: submitted, placeholder,
+            onChange: (e) => { if (!submitted) onText(e.target.value); }, onPaste
+          }),
+          !submitted ? h('label', { className: 'tch-compose-add', title: '添加图片（也可以直接拖入或粘贴）', 'aria-label': '添加图片' },
+            busy ? '…' : '＋',
+            h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/bmp', multiple: true, style: { display: 'none' }, onChange: (e) => { const f = e.target.files; onFiles(f); e.target.value = ''; } })
+          ) : null
+        ),
+        images.length ? h('div', { className: 'tch-thumbs' }, images.map((im, ii) => h('figure', { className: 'tch-thumb', key: im.id, title: im.name || ('作答图片 ' + (ii + 1)) },
+          h('img', { src: im.thumb, alt: im.name || ('作答图片 ' + (ii + 1)) }),
+          !submitted ? h('button', { type: 'button', className: 'tch-thumb-x', 'aria-label': '移除 ' + (im.name || '图片'), onClick: () => onRemove(im.id) }, '×') : null
+        ))) : null,
+        notice ? h('div', { className: 'tch-drop-err' }, notice) : null
+      );
+    }
+
     function QuizBody(props) {
       const raw = props.raw;
       const normalized = useMemo(() => {
@@ -576,6 +637,17 @@ window.__ModuleLoader__.load({
       const storeKey = 'dsh-teaching:quiz:v1:' + String(props.sessionId || '') + ':' + normalized.title + ':' + questions.length;
       const savedState = (() => { try { return JSON.parse(localStorage.getItem(storeKey) || 'null'); } catch { return null; } })();
       const [answers, setAnswers] = useState(() => savedState && savedState.answers ? savedState.answers : {});
+      const [notes, setNotes] = useState(() => {
+        if (savedState && savedState.notes && typeof savedState.notes === 'object') return savedState.notes;
+        const init = {};
+        const prior = savedState && savedState.answers && typeof savedState.answers === 'object' ? savedState.answers : {};
+        questions.forEach((q) => {
+          const v = prior[q.id];
+          if ((q.type === 'fill' || q.type === 'text') && typeof v === 'string') init[q.id] = v;
+          else if (q.type === 'combo' && v && typeof v === 'object' && typeof v.text === 'string') init[q.id] = v.text;
+        });
+        return init;
+      });
       const [submitted, setSubmitted] = useState(() => Boolean(savedState && savedState.submitted));
       const [images, setImages] = useState(() => savedState && savedState.images && typeof savedState.images === 'object' ? savedState.images : {});
       const originalsRef = useRef(new Map());
@@ -585,13 +657,18 @@ window.__ModuleLoader__.load({
       const [self, setSelf] = useState({});
       const [sent, setSent] = useState(false);
       const [sendError, setSendError] = useState(false);
-      useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify({ answers, submitted, images })); } catch {} }, [answers, submitted, images, storeKey]);
+      useEffect(() => { try { localStorage.setItem(storeKey, JSON.stringify({ answers, submitted, images, notes })); } catch {} }, [answers, submitted, images, notes, storeKey]);
       const results = questions.map((q) => graded(q, answers[q.id]));
       const autoCount = results.filter((r) => r.correct !== null).length;
       const correctCount = results.filter((r) => r.correct === true).length;
       const wrongCount = results.filter((r) => r.correct === false).length;
 
       const setAnswer = (q, value) => setAnswers((prev) => ({ ...prev, [q.id]: value }));
+      const setNote = (q, value) => {
+        setNotes((prev) => ({ ...prev, [q.id]: value }));
+        if (q.type === 'fill' || q.type === 'text') setAnswer(q, value);
+        else if (q.type === 'combo' && answers[q.id] && typeof answers[q.id] === 'object' && answers[q.id].choice === q.options.length) setAnswer(q, { choice: q.options.length, text: value });
+      };
       const MAX_Q_IMAGES = 8;
       const MAX_IMG_BYTES = 12 * 1024 * 1024;
       const renderImage = (file, maxSide, quality) => new Promise((resolve, reject) => {
@@ -659,8 +736,13 @@ window.__ModuleLoader__.load({
             questions.forEach((q, i) => {
               lines.push((i + 1) + '. ' + q.question);
               const v = answers[q.id];
+              const noteText = String(notes[q.id] == null ? '' : notes[q.id]).trim();
+              const imgCount = (images[q.id] || []).length;
               const blank = q.type === 'combo' ? (!v || typeof v !== 'object' || (v.choice === q.options.length ? !String(v.text || '').trim() : typeof v.choice !== 'number')) : (v === undefined || v === null || (Array.isArray(v) && !v.length) || (typeof v === 'string' && !v.trim()));
-              lines.push('作答：' + (blank ? '（未填，按默认处理）' : selectedLabel(q, v)));
+              lines.push('作答：' + (blank ? (imgCount || ((q.type === 'single' || q.type === 'boolean' || q.type === 'multiple') && noteText) ? '（未选/未填，见下方补充作答或图片）' : '（未填，按默认处理）') : selectedLabel(q, v)));
+              const customCombo = q.type === 'combo' && v && typeof v === 'object' && v.choice === q.options.length;
+              if (!customCombo && q.type !== 'fill' && q.type !== 'text' && noteText) lines.push('补充作答：' + noteText);
+              if (imgCount) lines.push('本题附有作答图片 ' + imgCount + ' 张（请查看本条消息内嵌图片）。');
               const r = results[i];
               if (r && r.correct === true) lines.push('本地判定：正确');
               else if (r && r.correct === false) lines.push('本地判定：错误（请针对学生的思路和错因批改讲解）');
@@ -683,7 +765,7 @@ window.__ModuleLoader__.load({
           } catch { setSendError(true); }
         }
       };
-      const reset = () => { setAnswers({}); setImages({}); originalsRef.current.clear(); setImgNotice({}); setSubmitted(false); setSelf({}); setSent(false); setSendError(false); };
+      const reset = () => { setAnswers({}); setNotes({}); setImages({}); originalsRef.current.clear(); setImgNotice({}); setSubmitted(false); setSelf({}); setSent(false); setSendError(false); };
 
       if (!questions.length) {
         if (!normalized.sendToAgent) return h('div', { className: 'tch-root tch-card' }, h('div', { className: 'tch-muted' }, '表单里还没有题目（questions 为空）。'));
@@ -731,7 +813,7 @@ window.__ModuleLoader__.load({
                 onClick: () => {
                   if (submitted) return;
                   if (q.type === 'multiple') toggleMultiple(q, oi);
-                  else if (q.type === 'combo') setAnswer(q, { choice: oi, text: value && typeof value === 'object' ? (value.text || '') : '' });
+                  else if (q.type === 'combo') setAnswer(q, { choice: oi, text: String(notes[q.id] || '') });
                   else setAnswer(q, value === oi ? undefined : oi);
                 }
               },
@@ -749,17 +831,10 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'tch-dot' }, h('i', null)),
                   h('span', { className: 'tch-opt-label' }, h('span', { style: { fontWeight: 650, marginRight: 6 } }, String.fromCharCode(65 + customIdx) + '.'), h(MathText, { text: q.customLabel || '其他（自行填写）' }))
                 ),
-                customSelected ? h('input', {
-                  className: 'tch-input', type: 'text', style: { marginTop: 4, marginLeft: 26 }, value: value && typeof value === 'object' ? (value.text || '') : '', readOnly: submitted, placeholder: '在这里输入你的答案',
-                  onChange: (e) => setAnswer(q, { choice: customIdx, text: e.target.value })
-                }) : null
+                null
               ));
             }
             optionNodes = h('div', { className: 'tch-opts' }, nodes);
-          } else if (q.type === 'fill') {
-            optionNodes = h('input', { className: 'tch-input', type: 'text', value: value == null ? '' : value, readOnly: submitted, placeholder: '填写答案', onChange: (e) => setAnswer(q, e.target.value) });
-          } else {
-            optionNodes = h('textarea', { className: 'tch-input', rows: 3, value: value == null ? '' : value, readOnly: submitted, placeholder: '写出你的思路或答案', onChange: (e) => setAnswer(q, e.target.value) });
           }
           const yourText = q.type === 'fill' || q.type === 'text' ? String(value || '').trim() : selectedLabel(q, value);
           const ansBlock = submitted ? h('div', { className: 'tch-answer ' + (res.correct === true ? 'ok' : res.correct === false ? 'bad' : '') },
@@ -784,27 +859,14 @@ window.__ModuleLoader__.load({
               h(Pill, { tone: q.type === 'text' ? 'purple' : 'blue' }, label)
             ),
             optionNodes,
-            (() => {
-              const imgs = images[q.id] || [];
-              return h('div', {
-                className: 'tch-drop' + (dragQ === q.id ? ' over' : '') + (submitted ? ' done' : ''),
-                onDragEnter: (e) => { if (submitted) return; if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); setDragQ(q.id); } },
-                onDragOver: (e) => { if (submitted) return; if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } },
-                onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragQ((cur) => cur === q.id ? null : cur); },
-                onDrop: (e) => { e.preventDefault(); e.stopPropagation(); setDragQ(null); if (!submitted) addImages(q, e.dataTransfer && e.dataTransfer.files); }
-              },
-                h('div', { className: 'tch-drop-head' },
-                  h('span', null, imgs.length ? '作答图片 · ' + imgs.length + ' 张' : '作答图片'),
-                  !submitted ? h('label', { className: 'tch-drop-add' }, busyQ === q.id ? '处理中…' : '+ 选择图片', h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/bmp', multiple: true, style: { display: 'none' }, onChange: (e) => { const f = e.target.files; addImages(q, f); e.target.value = ''; } })) : null
-                ),
-                imgs.length ? h('div', { className: 'tch-thumbs' }, imgs.map((im, ii) => h('figure', { className: 'tch-thumb', key: im.id, title: im.name || ('作答图片 ' + (ii + 1)) },
-                  h('img', { src: im.thumb, alt: im.name || ('作答图片 ' + (ii + 1)) }),
-                  !submitted ? h('button', { type: 'button', className: 'tch-thumb-x', 'aria-label': '移除 ' + (im.name || '图片'), onClick: () => removeImage(q, im.id) }, '×') : null
-                ))) : null,
-                !submitted && !imgs.length ? h('div', { className: 'tch-drop-hint' }, '把解答图片拖到这里（可一次拖入多张）') : null,
-                imgNotice[q.id] ? h('div', { className: 'tch-drop-err' }, imgNotice[q.id]) : null
-              );
-            })(),
+            h(AnswerComposer, {
+              key: 'composer-' + q.id, q, text: notes[q.id] == null ? '' : notes[q.id], images: images[q.id] || [], submitted,
+              busy: busyQ === q.id, dragOver: dragQ === q.id, notice: imgNotice[q.id] || '',
+              onText: (value) => setNote(q, value), onFiles: (files) => addImages(q, files), onRemove: (imgId) => removeImage(q, imgId),
+              onDragEnter: (e) => { if (submitted) return; if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); setDragQ(q.id); } },
+              onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDragQ((cur) => cur === q.id ? null : cur); },
+              onDrop: (e) => { e.preventDefault(); e.stopPropagation(); setDragQ(null); if (!submitted) addImages(q, e.dataTransfer && e.dataTransfer.files); }
+            }),
             ansBlock
           );
         }),

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,8 +52,62 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
   assert(Array.isArray(saved) && saved.length === 1, 'attachment save failed');
   assert(fs.existsSync(saved[0].path), 'saved attachment missing on disk');
   assert(path.resolve(saved[0].path).toLowerCase().startsWith(path.resolve(home).toLowerCase()), 'attachment escaped isolated home');
+  // Form submit must deliver answer text AND real image blocks to the active agent,
+  // whether the learner picked an option, filled blanks, or simply attached a photo.
+  const routes = new Map();
+  const delivered = [];
+  const admittedCalls = [];
+  const fakeAgent = { session: { id: 'sess-test' }, followup(msg) { delivered.push(msg); } };
+  const scope = {
+    effect(fn) { return fn(); },
+    webServer: { register(route) { routes.set(route.path, route); return () => {}; } },
+    agents: { get(id) { return id === 'sess-test' ? fakeAgent : null; } },
+    sessions: { async flush() { return true; } },
+    attachments: {
+      async admitPromptContent(parts) {
+        admittedCalls.push(parts);
+        return parts.map((part, i) => ({ type: 'image', attachment: { id: 'att-' + i, mediaType: part.mediaType, name: part.name } }));
+      },
+    },
+  };
+  teach.apply({
+    ...scope,
+    effect(fn) { return fn(); },
+    on() { return () => {}; },
+    inject(_deps, fn) { fn(scope); },
+  });
+  const submitRoute = routes.get('/dsh-teaching/form-submit');
+  assert(submitRoute && typeof submitRoute.handler === 'function', 'form-submit route not registered');
+  async function postAnswer(payload) {
+    const res = {
+      statusCode: 0, headers: {}, body: '',
+      setHeader(k, v) { this.headers[k] = v; },
+      end(s) { this.body = s; },
+    };
+    const req = Readable.from([Buffer.from(JSON.stringify(payload))]);
+    req.method = 'POST';
+    req.headers = { 'content-type': 'application/json' };
+    await submitRoute.handler(req, res);
+    return { statusCode: res.statusCode, json: JSON.parse(res.body) };
+  }
+  const withImage = await postAnswer({
+    sessionId: 'sess-test',
+    text: '【表单作答】\n1. 选择题\n作答：选 B\n补充作答：因为条件收敛\n本题附有作答图片 1 张（请查看本条消息内嵌图片）。',
+    attachments: [{ questionIndex: 1, question: 'q1', name: 'tiny.png', mime: 'image/png', dataUrl: 'data:image/png;base64,' + png }],
+  });
+  assert(withImage.statusCode === 200 && withImage.json.ok === true && withImage.json.delivered === true && withImage.json.persisted === true, 'form-submit with image failed: ' + withImage.json.error);
+  assert(withImage.json.attachments && withImage.json.attachments.length === 1, 'form-submit saved attachment count');
+  assert(admittedCalls.length === 1 && admittedCalls[0].length === 1, 'image bytes must be admitted through attachment store');
+  assert(admittedCalls[0][0].type === 'image' && admittedCalls[0][0].mediaType === 'image/png' && admittedCalls[0][0].data === png && admittedCalls[0][0].name === 'tiny.png', 'admitted image payload mismatch');
+  assert(delivered.length === 1 && delivered[0].role === 'user' && delivered[0].source.kind === 'teaching-form', 'form-submit did not deliver user message');
+  assert(delivered[0].content[0].type === 'text' && delivered[0].content[0].text.includes('补充作答：因为条件收敛') && delivered[0].content[0].text.includes('已内嵌在本条消息中'), 'delivered text missing answer context');
+  assert(delivered[0].content[1] && delivered[0].content[1].type === 'image' && delivered[0].content[1].attachment.id === 'att-0', 'delivered message missing image block');
+  const textOnly = await postAnswer({ sessionId: 'sess-test', text: '【表单作答】\n1. 填空题\n作答：x(n)' });
+  assert(textOnly.statusCode === 200 && textOnly.json.ok === true && textOnly.json.attachments.length === 0, 'text-only form-submit failed');
+  assert(admittedCalls.length === 1, 'text-only submit must not call attachment store');
+  assert(delivered.length === 2 && delivered[1].content.length === 1 && delivered[1].content[0].type === 'text' && delivered[1].content[0].text.includes('作答：x(n)'), 'text-only answer not delivered');
   const rich = await import('../packages/rich-content/index.js');
-  assert(rich.PLUGIN_VERSION === '0.4.2', 'rich version mismatch');
+  assert(rich.PLUGIN_VERSION === '0.4.3', 'rich version mismatch');
   const ui = await import('../packages/rich-ui-next/lib/host/index.js');
   const spec = ui.parseRichSpec({ version: 1, nodes: [{ type: 'text', content: 'hello' }] });
   assert(spec && spec.nodes && spec.nodes.length === 1, 'rich-ui parse failed');
@@ -61,7 +116,7 @@ assert(!prompt.includes('正文优先原生 Markdown'), 'teaching prompt must no
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 assert(pkg.name === 'dsh-teaching-preset', 'package name');
-assert(pkg.version === '0.4.2', 'package version');
+assert(pkg.version === '0.4.3', 'package version');
 // DSH 0.4.1+ resolves preset plugins relative to the profile directory when bundle
 // patches are merged. Every entry in the root patch must therefore be a stable
 // package export, never a ./ relative path.
@@ -95,7 +150,7 @@ const agent = await import('../packages/teaching/agent.js');
 assert(JSON.stringify(agent.inject) === JSON.stringify(['tools', 'systemPrompt']), 'teaching agent inject must include tools/systemPrompt');
 const rich = await import('../packages/rich-content/index.js');
 assert(rich.PLUGIN_NAME === 'dsh-teaching-preset/rich-content', 'rich name');
-assert(rich.PLUGIN_VERSION === '0.4.2', 'rich version');
+assert(rich.PLUGIN_VERSION === '0.4.3', 'rich version');
 for (const lang of ['pills', 'ptable', 'otable', 'hero', 'callout', 'knowledge', 'svg', 'img', 'gallery']) assert(rich.FENCE_LANGS.includes(lang), 'rich fence missing ' + lang);
 const ui = await import('../packages/rich-ui-next/lib/host/index.js');
 assert(typeof ui.apply === 'function' && typeof ui.parseRichSpec === 'function', 'rich-ui host exports');
@@ -126,6 +181,9 @@ const beforeText = cells[0].textContent; richClient.__test.enhanceTableEmphasis(
 assert(clientSrc.includes('raw.sendToAgent === false || raw.localOnly === true'), 'quiz default dual-mode marker missing');
 assert(clientSrc.includes('本地自动判分：'), 'quiz grade summary marker missing');
 assert(clientSrc.includes('老师已收到'), 'quiz delivery status missing');
+assert(clientSrc.includes('tch-compose') && clientSrc.includes('AnswerComposer'), 'unified answer composer missing from built bundle');
+assert(!clientSrc.includes('tch-drop-head') && !clientSrc.includes('tch-drop-add'), 'old dashed drop box should be removed from built bundle');
+assert(clientSrc.includes('补充作答：') && clientSrc.includes('请查看本条消息内嵌图片'), 'supplementary text/image answer markers missing from built bundle');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-teaching-verify-'));
 try {
   const env = { ...process.env, DSH_TEACHING_VERIFY_CHILD: '1', USERPROFILE: tmp, HOME: tmp, APPDATA: path.join(tmp, 'AppData', 'Roaming'), LOCALAPPDATA: path.join(tmp, 'AppData', 'Local') };

@@ -1080,7 +1080,7 @@ export function apply(ctx) {
       } catch (err) { sendJson(res, 400, { ok: false, error: String(err && err.message ? err.message : err) }); }
     },
   }), 'teaching: settings route'));
-  ctx.inject(['webServer', 'agents'], (scope) => scope.effect(() => scope.webServer.register({
+  ctx.inject(['webServer', 'agents', 'attachments'], (scope) => scope.effect(() => scope.webServer.register({
     kind: 'exact', path: '/dsh-teaching/form-submit',
     handler: async (req, res) => {
       try {
@@ -1097,9 +1097,21 @@ export function apply(ctx) {
         const saved = saveFormAttachments(attachments);
         let finalText = text || '【表单作答】';
         if (saved.length) {
-          finalText += '\n\n【作答图片】共 ' + saved.length + ' 张，已保存到本机：\n' + saved.map((a, i) => '- 图片 ' + (i + 1) + (a.questionIndex ? '（第 ' + a.questionIndex + ' 题）' : '') + '：' + a.path).join('\n');
+          finalText += '\n\n【作答图片】共 ' + saved.length + ' 张，已内嵌在本条消息中：\n' + saved.map((a, i) => '- 图片 ' + (i + 1) + (a.questionIndex ? '（第 ' + a.questionIndex + ' 题）' : '') + '：' + (a.name || ('image-' + (i + 1)))).join('\n');
         }
-        const msg = makeUserMessage({ content: [{ type: 'text', text: finalText }], source: { kind: 'teaching-form', form: 'notice', summary: '表单作答（后台静默）' } });
+        const content = [{ type: 'text', text: finalText }];
+        if (saved.length) {
+          const store = scope.attachments || ctx.attachments;
+          if (!store || typeof store.admitPromptContent !== 'function') throw new Error('图片附件服务不可用，无法把作答图片交给模型');
+          const encoded = attachments.map((item, i) => {
+            const m = String((item && item.dataUrl) || '').match(/^data:[^;]+;base64,(.*)$/s);
+            if (!m) throw new Error('图片 ' + (i + 1) + ' 编码无效');
+            return { type: 'image', mediaType: saved[i].mime, data: m[1], name: saved[i].name };
+          });
+          const admitted = await store.admitPromptContent(encoded);
+          for (const part of admitted) if (part && part.type === 'image' && part.attachment) content.push({ type: 'image', attachment: part.attachment });
+        }
+        const msg = makeUserMessage({ content, source: { kind: 'teaching-form', form: 'notice', summary: '表单作答（后台静默）' } });
         agent.followup(msg);
         // Flush when the session service is reachable so the UI's 已送达 reflects a durable queue entry.
         let persisted = true;
