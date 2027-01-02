@@ -161,7 +161,7 @@ window.__ModuleLoader__.load({
       ".tch-timer.dragging{transition:none;}",
       ".tch-timer.dragging *{transition:none !important;}",
       ".tch-timer-focus{position:fixed;inset:0;z-index:2147483000;overflow:hidden;pointer-events:none;background:transparent;}",
-      ".tch-focus-pane{--tch-scene-size:min(92vmin,720px);position:absolute;top:0;bottom:0;left:0;width:100vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tch-bg,#fff) 94%,transparent);backdrop-filter:blur(30px) saturate(1.12);overflow:hidden;pointer-events:auto;will-change:left,width;transition:left .82s cubic-bezier(.4,0,.2,1),width .82s cubic-bezier(.4,0,.2,1),background .82s ease,box-shadow .82s ease;}",
+      ".tch-focus-pane{--tch-scene-size:min(92vmin,720px);position:absolute;top:0;bottom:0;left:0;width:100vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tch-bg,#fff) 94%,transparent);overflow:hidden;pointer-events:auto;contain:layout paint style;will-change:left,width;transition:left .82s cubic-bezier(.4,0,.2,1),width .82s cubic-bezier(.4,0,.2,1),background .82s ease,box-shadow .82s ease;}",
 
       ".tch-focus-scene{position:absolute;width:var(--tch-scene-size);height:var(--tch-scene-size);left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;opacity:.74;transition:width .82s cubic-bezier(.4,0,.2,1),height .82s cubic-bezier(.4,0,.2,1),opacity .82s ease,filter .82s ease;}",
       ".tch-focus-scene svg{width:100%;height:100%;overflow:visible;display:block;}",
@@ -1773,6 +1773,18 @@ window.__ModuleLoader__.load({
       const autoInitRef = useRef(false);
       const prevRunningRef = useRef(null);
       const frameRef = useRef(null);
+    const releaseTimerRef = useRef(null);
+    const cancelShellRelease = () => { if (releaseTimerRef.current) { clearTimeout(releaseTimerRef.current); releaseTimerRef.current = null; } };
+    // Keep the shell transition rule alive while the reservation is released, then drop the marker.
+    const releaseShell = (frame) => {
+      if (!frame) return;
+      try { frame.removeAttribute('data-tch-dock'); } catch (e) {}
+      cancelShellRelease();
+      releaseTimerRef.current = setTimeout(() => {
+        releaseTimerRef.current = null;
+        try { frame.removeAttribute('data-tch-shell'); frame.removeAttribute('data-tch-dock'); } catch (e) {}
+      }, 900);
+    };
       const [autoFx, setAutoFx] = useState(0);
       const [dragging, setDragging] = useState(false);
       const [pos, setPos] = useState(() => {
@@ -2026,26 +2038,27 @@ window.__ModuleLoader__.load({
         }
         if (!frame) {
           // When visibility flips off the overlay is already unmounted, so the DOM no longer
-          // yields the frame. Release any reservation on the last frame we styled instead of
-          // leaking data-tch-dock to every later session.
-          if (mustRelease && frameRef.current) {
-            try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch (e) {}
-            frameRef.current = null;
-          }
+          // yields the frame. Release the last frame we styled, but keep data-tch-shell
+          // until the width transition has finished so the space does not snap back.
+          if (mustRelease && frameRef.current) { releaseShell(frameRef.current); frameRef.current = null; }
           return undefined;
         }
-        if (frameRef.current && frameRef.current !== frame) { try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch {} }
+        if (frameRef.current && frameRef.current !== frame) {
+          cancelShellRelease();
+          try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch (e) {}
+        }
         frameRef.current = frame;
         // The timer pill may be visible in ordinary sessions when set to "always", but
         // only a teaching session in focused mode may reserve space beside the chat.
-        if (mustRelease) { frame.removeAttribute('data-tch-dock'); frame.removeAttribute('data-tch-shell'); return undefined; }
+        if (mustRelease) { releaseShell(frame); return undefined; }
+        cancelShellRelease();
         frame.setAttribute('data-tch-shell', '1');
         const dock = (focus || focusPhase) ? focusDock : '';
         if (dock === 'left' || dock === 'right') frame.setAttribute('data-tch-dock', dock);
         else frame.removeAttribute('data-tch-dock');
         return undefined;
       }, [open, focus, focusPhase, focusDock, activePreset, activeSessionId, data && data.settings && data.settings.timerVisibility]);
-      useEffect(() => () => { const f = frameRef.current; if (f) { try { f.removeAttribute('data-tch-dock'); f.removeAttribute('data-tch-shell'); } catch {} } }, []);
+      useEffect(() => () => { cancelShellRelease(); const f = frameRef.current; if (f) { try { f.removeAttribute('data-tch-dock'); f.removeAttribute('data-tch-shell'); } catch {} } }, []);
 
       const beginDrag = (e) => {
         if (e.button !== undefined && e.button !== 0) return;
@@ -2090,7 +2103,7 @@ window.__ModuleLoader__.load({
         if (visible) return;
         setFocusPhase(null); setFocus(false);
         const last = frameRef.current;
-        if (last) { try { last.removeAttribute('data-tch-dock'); last.removeAttribute('data-tch-shell'); } catch (e) {} }
+        if (last) releaseShell(last);
       }, [visible]);
       if (!visible) return null;
 

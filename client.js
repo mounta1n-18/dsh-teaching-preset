@@ -164,7 +164,7 @@ window.__ModuleLoader__.load({
       ".tch-timer.dragging{transition:none;}",
       ".tch-timer.dragging *{transition:none !important;}",
       ".tch-timer-focus{position:fixed;inset:0;z-index:2147483000;overflow:hidden;pointer-events:none;background:transparent;}",
-      ".tch-focus-pane{--tch-scene-size:min(92vmin,720px);position:absolute;top:0;bottom:0;left:0;width:100vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tch-bg,#fff) 94%,transparent);backdrop-filter:blur(30px) saturate(1.12);overflow:hidden;pointer-events:auto;will-change:left,width;transition:left .82s cubic-bezier(.4,0,.2,1),width .82s cubic-bezier(.4,0,.2,1),background .82s ease,box-shadow .82s ease;}",
+      ".tch-focus-pane{--tch-scene-size:min(92vmin,720px);position:absolute;top:0;bottom:0;left:0;width:100vw;display:flex;flex-direction:column;align-items:center;justify-content:center;background:color-mix(in srgb,var(--tch-bg,#fff) 94%,transparent);overflow:hidden;pointer-events:auto;contain:layout paint style;will-change:left,width;transition:left .82s cubic-bezier(.4,0,.2,1),width .82s cubic-bezier(.4,0,.2,1),background .82s ease,box-shadow .82s ease;}",
 
       ".tch-focus-scene{position:absolute;width:var(--tch-scene-size);height:var(--tch-scene-size);left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;opacity:.74;transition:width .82s cubic-bezier(.4,0,.2,1),height .82s cubic-bezier(.4,0,.2,1),opacity .82s ease,filter .82s ease;}",
       ".tch-focus-scene svg{width:100%;height:100%;overflow:visible;display:block;}",
@@ -1776,6 +1776,18 @@ window.__ModuleLoader__.load({
       const autoInitRef = useRef(false);
       const prevRunningRef = useRef(null);
       const frameRef = useRef(null);
+    const releaseTimerRef = useRef(null);
+    const cancelShellRelease = () => { if (releaseTimerRef.current) { clearTimeout(releaseTimerRef.current); releaseTimerRef.current = null; } };
+    // Keep the shell transition rule alive while the reservation is released, then drop the marker.
+    const releaseShell = (frame) => {
+      if (!frame) return;
+      try { frame.removeAttribute('data-tch-dock'); } catch (e) {}
+      cancelShellRelease();
+      releaseTimerRef.current = setTimeout(() => {
+        releaseTimerRef.current = null;
+        try { frame.removeAttribute('data-tch-shell'); frame.removeAttribute('data-tch-dock'); } catch (e) {}
+      }, 900);
+    };
       const [autoFx, setAutoFx] = useState(0);
       const [dragging, setDragging] = useState(false);
       const [pos, setPos] = useState(() => {
@@ -2029,26 +2041,27 @@ window.__ModuleLoader__.load({
         }
         if (!frame) {
           // When visibility flips off the overlay is already unmounted, so the DOM no longer
-          // yields the frame. Release any reservation on the last frame we styled instead of
-          // leaking data-tch-dock to every later session.
-          if (mustRelease && frameRef.current) {
-            try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch (e) {}
-            frameRef.current = null;
-          }
+          // yields the frame. Release the last frame we styled, but keep data-tch-shell
+          // until the width transition has finished so the space does not snap back.
+          if (mustRelease && frameRef.current) { releaseShell(frameRef.current); frameRef.current = null; }
           return undefined;
         }
-        if (frameRef.current && frameRef.current !== frame) { try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch {} }
+        if (frameRef.current && frameRef.current !== frame) {
+          cancelShellRelease();
+          try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch (e) {}
+        }
         frameRef.current = frame;
         // The timer pill may be visible in ordinary sessions when set to "always", but
         // only a teaching session in focused mode may reserve space beside the chat.
-        if (mustRelease) { frame.removeAttribute('data-tch-dock'); frame.removeAttribute('data-tch-shell'); return undefined; }
+        if (mustRelease) { releaseShell(frame); return undefined; }
+        cancelShellRelease();
         frame.setAttribute('data-tch-shell', '1');
         const dock = (focus || focusPhase) ? focusDock : '';
         if (dock === 'left' || dock === 'right') frame.setAttribute('data-tch-dock', dock);
         else frame.removeAttribute('data-tch-dock');
         return undefined;
       }, [open, focus, focusPhase, focusDock, activePreset, activeSessionId, data && data.settings && data.settings.timerVisibility]);
-      useEffect(() => () => { const f = frameRef.current; if (f) { try { f.removeAttribute('data-tch-dock'); f.removeAttribute('data-tch-shell'); } catch {} } }, []);
+      useEffect(() => () => { cancelShellRelease(); const f = frameRef.current; if (f) { try { f.removeAttribute('data-tch-dock'); f.removeAttribute('data-tch-shell'); } catch {} } }, []);
 
       const beginDrag = (e) => {
         if (e.button !== undefined && e.button !== 0) return;
@@ -2093,7 +2106,7 @@ window.__ModuleLoader__.load({
         if (visible) return;
         setFocusPhase(null); setFocus(false);
         const last = frameRef.current;
-        if (last) { try { last.removeAttribute('data-tch-dock'); last.removeAttribute('data-tch-shell'); } catch (e) {} }
+        if (last) releaseShell(last);
       }, [visible]);
       if (!visible) return null;
 
@@ -2415,6 +2428,10 @@ window.__ModuleLoader__.load({
       ".drc-md-block > div > :last-child { margin-bottom: 0 !important; }",
       ".drc-md .katex { font-size: 1.04em; }",
       ".drc-md .katex-display { display: block; margin: 6px 0; overflow-x: auto; overflow-y: hidden; }",
+      "/* rich-ui 行内公式：宿主 MarkdownText 会包一层块级 div/p，压回行内避免每个公式独占一行。 */",
+      ".ru-math:not(.ru-math-display) { display: inline; }",
+      ".ru-math:not(.ru-math-display) > div { display: inline; font: inherit; color: inherit; line-height: inherit; }",
+      ".ru-math:not(.ru-math-display) > div > p { display: inline; margin: 0; }",
       "",
       "/* 自绘 SVG：固定浅色画布，深色线条在亮/暗主题下都清晰 */",
       ".drc-svg-card { padding: 12px; border: 1px solid var(--drc-line); border-radius: var(--drc-radius); background: #ffffff; overflow: hidden; transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.24s ease, border-color 0.24s ease; }",
@@ -2541,14 +2558,19 @@ window.__ModuleLoader__.load({
       }
       return out;
     }
+    // 模型偶尔把 TeX 命令多转义一层（`\\Omega` 而不是 `\Omega`），KaTeX 会把 `\\` 当换行。
+    // 只把紧贴多字母命令名的连续反斜杠收成一个；`\\` 后跟空格、换行或单个字母（矩阵换行）不动。
+    function normalizeTexEscapes(input) {
+      return String(input == null ? '' : input).replace(/\\{2,}(?=[A-Za-z]{2,})/g, '\\');
+    }
     function prepareMathMarkdown(input) {
       const text = String(input == null ? '' : input);
       const segs = splitMathSegments(text);
       const hasMath = segs.some((s) => s.type === 'math');
       if (hasMath) {
-        return segs.map((s) => s.type === 'math' ? (s.display ? '\n$$\n' + s.value + '\n$$\n' : '$' + s.value + '$') : s.value).join('');
+        return segs.map((s) => s.type === 'math' ? (s.display ? '\n$$\n' + normalizeTexEscapes(s.value) + '\n$$\n' : '$' + normalizeTexEscapes(s.value) + '$') : s.value).join('');
       }
-      return autoMathRuns(text).map((r) => (r && typeof r === 'object' && r.math) ? '$' + r.math + '$' : r).join('');
+      return autoMathRuns(text).map((r) => (r && typeof r === 'object' && r.math) ? '$' + normalizeTexEscapes(r.math) + '$' : r).join('');
     }
     function MathText(props) {
       const raw = String(props.text == null ? '' : props.text);
@@ -3001,6 +3023,49 @@ window.__ModuleLoader__.load({
       }
     }
 
+    // 纯宿主 Markdown 没有文本预处理钩子：对渲染后的 KaTeX 做定点修复。从 MathML 的 TeX
+    // annotation 读出源码，归一后在离屏 React 根里用宿主 MarkdownText 重新排版，再换回节点。
+    let texPreview = null;
+    function renderRepairedTex(tex, display) {
+      if (!texPreview) {
+        const ReactDOMClient = require('react-dom/client');
+        const ReactDOM = require('react-dom');
+        const box = document.createElement('div');
+        box.setAttribute('aria-hidden', 'true');
+        box.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;visibility:hidden;pointer-events:none;';
+        document.body.appendChild(box);
+        texPreview = { box, root: ReactDOMClient.createRoot(box), flushSync: ReactDOM.flushSync };
+      }
+      const md = display ? '$$\n' + tex + '\n$$' : '$' + tex + '$';
+      texPreview.flushSync(() => { texPreview.root.render(h(MarkdownText, { text: md, labels: MD_LABELS, variant: display ? 'body' : 'compact' })); });
+      const rootEl = texPreview.box.firstElementChild;
+      if (!rootEl) return null;
+      const node = rootEl.querySelector(display ? '.katex-display' : '.katex');
+      return node ? node.cloneNode(true) : null;
+    }
+    function repairEscapedTex() {
+      if (typeof document === 'undefined' || !document.querySelectorAll) return;
+      let anns;
+      try { anns = document.querySelectorAll('.katex-mathml annotation[encoding="application/x-tex"]'); } catch (e) { return; }
+      for (const ann of anns) {
+        const katexEl = ann.closest ? ann.closest('.katex') : null;
+        if (!katexEl) continue;
+        const displayWrap = katexEl.closest('.katex-display');
+        const host = displayWrap || katexEl;
+        if (host.getAttribute('data-drc-tex-repaired') === '1') continue;
+        const tex = ann.textContent || '';
+        if (!/\\{2,}[A-Za-z]{2,}/.test(tex)) continue;
+        const fixed = normalizeTexEscapes(tex);
+        if (fixed === tex) continue;
+        let fresh = null;
+        try { fresh = renderRepairedTex(fixed, Boolean(displayWrap)); } catch (e) { fresh = null; }
+        if (fresh && host.parentNode) {
+          fresh.setAttribute('data-drc-tex-repaired', '1');
+          host.parentNode.replaceChild(fresh, host);
+        }
+      }
+    }
+
     function apply(ctx) {
       if (typeof ctx.effect === 'function') {
         ctx.effect(() => {
@@ -3017,7 +3082,7 @@ window.__ModuleLoader__.load({
         ctx.effect(() => {
           if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return () => {};
           let raf = 0;
-          const tick = () => { raf = 0; markProse(); };
+          const tick = () => { raf = 0; markProse(); repairEscapedTex(); };
           const schedule = () => { if (!raf) raf = requestAnimationFrame(tick); };
           tick();
           const observer = new MutationObserver(schedule);
@@ -3031,11 +3096,11 @@ window.__ModuleLoader__.load({
         Component.displayName = 'RichContentFence_' + lang;
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({ name: 'conversation.chat.markdown.fence', key: lang, id, order: 120 }, Component));
       }
-  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.2', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
+  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.3', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
     return { inject: ['slots'], apply, __test: {
-      enhanceTableEmphasis, markProse, prepareMathMarkdown, splitMathSegments, autoMathRuns,
+      enhanceTableEmphasis, markProse, prepareMathMarkdown, splitMathSegments, autoMathRuns, normalizeTexEscapes, repairEscapedTex,
       safeParse, normalizeTable, parseItems, parseImageItem, isSameOriginImageProxy, proxyImageUrl,
       sanitizeSvg, toneKey, pickTone, renderFence, TONE_NAMES, TONE_ALIASES, LANGS,
     } };

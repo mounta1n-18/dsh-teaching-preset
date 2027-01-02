@@ -126,7 +126,7 @@ await test('module metadata, apply registers 9 fences/style/observer, cleanup', 
   }
   eq(styleTags.length, 1); eq(styleTags[0].id, 'dsh-rich-content-style'); includes(styleTags[0].textContent, '.drc-pill'); includes(styleTags[0].textContent, '.drc-prose');
   eq(moInstances.length, 1); assert(!moInstances[0].disconnected);
-eq(ctx.window.__DSH_RICH_CONTENT__.version, '0.5.2'); eq(ctx.window.__DSH_RICH_CONTENT__.fences.length, 9); eq(ctx.window.__DSH_RICH_CONTENT__.tones.length, 8);
+eq(ctx.window.__DSH_RICH_CONTENT__.version, '0.5.3'); eq(ctx.window.__DSH_RICH_CONTENT__.fences.length, 9); eq(ctx.window.__DSH_RICH_CONTENT__.tones.length, 8);
   for (const c of cleanups) if (typeof c === 'function') c();
   eq(styleTags.length, 0); assert(moInstances[0].disconnected, 'observer should disconnect on cleanup');
 });
@@ -180,6 +180,12 @@ await test('prepareMathMarkdown explicit and auto-detected math', () => {
   s = T.prepareMathMarkdown('A $x$ and $y$'); eq(s, 'A $x$ and $y$');
   // explicit math present: plain non-math segments pass through untouched
   eq(T.prepareMathMarkdown('v=d/t 与 $F=ma$'), 'v=d/t 与 $F=ma$');
+  // over-escaped TeX commands are normalised; genuine row breaks and spacing survive
+  eq(T.normalizeTexEscapes('|\\\\Omega|<\\\\Omega_s/2'), '|\\Omega|<\\Omega_s/2');
+  eq(T.normalizeTexEscapes('a \\\\ b'), 'a \\\\ b');
+  eq(T.normalizeTexEscapes('a \\\\ b \\\\\\\\frac{1}{2}'), 'a \\\\ b \\frac{1}{2}');
+  eq(T.prepareMathMarkdown('$|\\\\Omega|<\\\\Omega_s/2$'), '$|\\Omega|<\\Omega_s/2$');
+  T.repairEscapedTex();
 });
 await test('render pills: 8 colors, aliases, explicit tones, math inside', () => {
   const tree = renderFence('pills', '- blue: 蓝\ncyan: 青\ngreen: 绿\norange: 橙\nred: 红\npurple: 紫\npink: 粉\ngray: 灰\nteal: 青2');

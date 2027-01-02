@@ -2,14 +2,17 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.5.2**
+- 当前版本：**0.5.3**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
 
-### 0.5.2 修复
-- 修复从居左/居右专注会话切到普通（或非学习模式）会话后，聊天区仍保留大块留白的问题：覆盖层卸载后拿不到外壳时，改用上一次记录的 frame 清除 `data-tch-dock` / `data-tch-shell`，并在计时器不可见时强制释放避让空间；切换会话也会重新应用停靠状态。
+### 0.5.3 修复
+- 离开专注会话时，右侧留白按 0.82 秒过渡收回，不再瞬间跳回全宽；重新进入专注会取消待执行的清理。
+- `rich-ui` 正文里的多个行内公式回到同一行内排列，行间公式仍居中块级显示。
+- 过度转义的 LaTeX 命令（如 `\\Omega`）自动纠正为单个反斜杠，不再显示成斜体 Omega；矩阵换行与 `\\ ` 这类正常写法不受影响。
+- 专注面板去掉全屏模糊并做绘制隔离，计时器和过渡动画恢复跟手刷新。
 
 ## 安装与升级
 
@@ -98,6 +101,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.2` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.2` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.3` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.3` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。
