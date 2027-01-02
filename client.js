@@ -1751,6 +1751,13 @@ window.__ModuleLoader__.load({
         }
         return typeof value === 'string' ? value : undefined;
       }) : undefined;
+      const activeSessionId = typeof useSessions === 'function' ? useSessions((state) => {
+        const byId = state && state.byId;
+        if (!byId) return undefined;
+        const sessions = Object.values(byId).filter(Boolean);
+        const cur = sessions.find((s) => s.retainedBy && (s.retainedBy.mainView ?? 0) > 0);
+        return cur && cur.id !== undefined && cur.id !== null ? String(cur.id) : undefined;
+      }) : undefined;
       const [open, setOpen] = useState(false);
       const [focus, setFocus] = useState(false);
       const [focusPhase, setFocusPhase] = useState(null);
@@ -2008,6 +2015,8 @@ window.__ModuleLoader__.load({
         const vis = data && data.settings ? data.settings.timerVisibility : 'teaching';
         const ov = overlayRef.current || rootRef.current;
         const layer = ov && ov.closest ? ov.closest('[data-shell-overlay]') : null;
+        const isTeaching = activePreset === 'teaching';
+        const mustRelease = !isTeaching || vis === 'off';
         let frame = layer && layer.parentElement;
         if (!frame && ov) {
           // Fallback for hosts that portal the overlay beside the layer: climb to the
@@ -2018,19 +2027,27 @@ window.__ModuleLoader__.load({
             node = node.parentElement;
           }
         }
-        if (!frame) return undefined;
+        if (!frame) {
+          // When visibility flips off the overlay is already unmounted, so the DOM no longer
+          // yields the frame. Release any reservation on the last frame we styled instead of
+          // leaking data-tch-dock to every later session.
+          if (mustRelease && frameRef.current) {
+            try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch (e) {}
+            frameRef.current = null;
+          }
+          return undefined;
+        }
         if (frameRef.current && frameRef.current !== frame) { try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch {} }
         frameRef.current = frame;
         // The timer pill may be visible in ordinary sessions when set to "always", but
         // only a teaching session in focused mode may reserve space beside the chat.
-        const isTeaching = activePreset === 'teaching';
-        if (!isTeaching || vis === 'off') { frame.removeAttribute('data-tch-dock'); frame.removeAttribute('data-tch-shell'); return undefined; }
+        if (mustRelease) { frame.removeAttribute('data-tch-dock'); frame.removeAttribute('data-tch-shell'); return undefined; }
         frame.setAttribute('data-tch-shell', '1');
         const dock = (focus || focusPhase) ? focusDock : '';
         if (dock === 'left' || dock === 'right') frame.setAttribute('data-tch-dock', dock);
         else frame.removeAttribute('data-tch-dock');
         return undefined;
-      }, [open, focus, focusPhase, focusDock, activePreset, data && data.settings && data.settings.timerVisibility]);
+      }, [open, focus, focusPhase, focusDock, activePreset, activeSessionId, data && data.settings && data.settings.timerVisibility]);
       useEffect(() => () => { const f = frameRef.current; if (f) { try { f.removeAttribute('data-tch-dock'); f.removeAttribute('data-tch-shell'); } catch {} } }, []);
 
       const beginDrag = (e) => {
@@ -2072,7 +2089,12 @@ window.__ModuleLoader__.load({
 
       const visibility = data && data.settings && data.settings.timerVisibility ? data.settings.timerVisibility : 'teaching';
       const visible = visibility === 'always' || (visibility === 'teaching' && activePreset === 'teaching');
-      useEffect(() => { if (!visible) { setFocusPhase(null); setFocus(false); } }, [visible]);
+      useEffect(() => {
+        if (visible) return;
+        setFocusPhase(null); setFocus(false);
+        const last = frameRef.current;
+        if (last) { try { last.removeAttribute('data-tch-dock'); last.removeAttribute('data-tch-shell'); } catch (e) {} }
+      }, [visible]);
       if (!visible) return null;
 
       const rootStyle = pos ? { left: pos.x, top: pos.y, right: 'auto' } : undefined;
@@ -3009,7 +3031,7 @@ window.__ModuleLoader__.load({
         Component.displayName = 'RichContentFence_' + lang;
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({ name: 'conversation.chat.markdown.fence', key: lang, id, order: 120 }, Component));
       }
-  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.1', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
+  try { window.__DSH_RICH_CONTENT__ = { version: '0.5.2', fences: LANGS, tones: TONE_NAMES }; } catch (e) {}
     }
 
     return { inject: ['slots'], apply, __test: {

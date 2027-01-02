@@ -1,6 +1,6 @@
 {
   "name": "dsh-teaching-preset",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": false,
   "type": "module",
   "description": "DSH 教学与富内容一体插件：学习模式预设、学科目录与学习计时器，以及富内容围栏、图片搜索、原生富 UI 部件。",

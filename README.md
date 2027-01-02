@@ -2,16 +2,14 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.5.1**
+- 当前版本：**0.5.2**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
 
-### 0.5.1 修复
-- 修复 `rich-ui` 表格、提示块与正文中 LaTeX 公式原样显示的问题：内联解析器支持 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`，表格与富文本单元格统一交给 DSH 自带的 `MarkdownText` 渲染。
-- 选填题表单的「收起 / 展开」按钮移到题目卡片底部；模型完成第 n 轮回答后，自动折叠第 n-1 轮及更早轮次的题目卡片，当前一轮保持展开。
-- 专注模式贴边时只让「学习模式」会话为主会话栏避让；切换到普通预设的会话后恢复全宽，不再残留左侧留白。
+### 0.5.2 修复
+- 修复从居左/居右专注会话切到普通（或非学习模式）会话后，聊天区仍保留大块留白的问题：覆盖层卸载后拿不到外壳时，改用上一次记录的 frame 清除 `data-tch-dock` / `data-tch-shell`，并在计时器不可见时强制释放避让空间；切换会话也会重新应用停靠状态。
 
 ## 安装与升级
 
@@ -100,6 +98,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.1` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.1` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.2` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.2` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。

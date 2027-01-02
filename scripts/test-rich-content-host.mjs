@@ -33,7 +33,7 @@ function png(body) { return res(body || PNG, { headers: { 'content-type': 'image
 // ---------------- Host side ----------------
 await test('host constants and guide', () => {
   eq(rich.PLUGIN_NAME, 'dsh-teaching-preset/rich-content');
-eq(rich.PLUGIN_VERSION, '0.5.1');
+eq(rich.PLUGIN_VERSION, '0.5.2');
   eq(rich.FENCE_LANGS.join(','), 'pills,ptable,otable,hero,callout,knowledge,svg,img,gallery');
   for (const lang of rich.FENCE_LANGS) includes(rich.GUIDE, lang);
   includes(rich.GUIDE, 'web_image_search');
