@@ -126,7 +126,7 @@ await test('module metadata, apply registers 9 fences/style/observer, cleanup', 
   }
   eq(styleTags.length, 1); eq(styleTags[0].id, 'dsh-rich-content-style'); includes(styleTags[0].textContent, '.drc-pill'); includes(styleTags[0].textContent, '.drc-prose');
   eq(moInstances.length, 1); assert(!moInstances[0].disconnected);
-eq(ctx.window.__DSH_RICH_CONTENT__.version, '0.5.0'); eq(ctx.window.__DSH_RICH_CONTENT__.fences.length, 9); eq(ctx.window.__DSH_RICH_CONTENT__.tones.length, 8);
+eq(ctx.window.__DSH_RICH_CONTENT__.version, '0.5.1'); eq(ctx.window.__DSH_RICH_CONTENT__.fences.length, 9); eq(ctx.window.__DSH_RICH_CONTENT__.tones.length, 8);
   for (const c of cleanups) if (typeof c === 'function') c();
   eq(styleTags.length, 0); assert(moInstances[0].disconnected, 'observer should disconnect on cleanup');
 });

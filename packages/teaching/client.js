@@ -613,6 +613,38 @@ window.__ModuleLoader__.load({
       );
     }
 
+    const quizAutoControllers = new Set();
+    const quizLatestDoneTurn = new Map();
+    function quizTurnOf(el) {
+      let node = el;
+      while (node && node.nodeType === 1) {
+        const raw = node.getAttribute && node.getAttribute('data-chat-turn');
+        if (raw != null && raw !== '') { const n = Number(raw); return Number.isFinite(n) ? n : null; }
+        node = node.parentElement;
+      }
+      return null;
+    }
+    function quizAutoCollapseTurn(sessionId, turn) {
+      const sid = String(sessionId || '');
+      const n = Number(turn);
+      if (!Number.isFinite(n)) return;
+      const prev = quizLatestDoneTurn.get(sid);
+      if (prev === undefined || n > prev) quizLatestDoneTurn.set(sid, n);
+      for (const c of Array.from(quizAutoControllers)) {
+        if (c.sessionId !== sid) continue;
+        const t = quizTurnOf(c.el);
+        if (t !== null && t < n) c.collapse();
+      }
+    }
+    function QuizTurnTail(props) {
+      const sid = props.sessionId;
+      const turn = props.turn;
+      const turnNo = turn && typeof turn === 'object' ? turn.turn : undefined;
+      const ended = Boolean(turn && typeof turn === 'object' && turn.end !== undefined);
+      useEffect(() => { if (ended && turnNo != null) quizAutoCollapseTurn(sid, turnNo); }, [sid, turnNo, ended]);
+      return null;
+    }
+
     function QuizBody(props) {
       const raw = props.raw;
       const normalized = useMemo(() => {
@@ -638,6 +670,7 @@ window.__ModuleLoader__.load({
       const [submitted, setSubmitted] = useState(() => Boolean(savedState && savedState.submitted));
       const [images, setImages] = useState(() => savedState && savedState.images && typeof savedState.images === 'object' ? savedState.images : {});
       const [collapsed, setCollapsed] = useState(false);
+      const rootRef = useRef(null);
       const originalsRef = useRef(new Map());
       const [dragQ, setDragQ] = useState(null);
       const [busyQ, setBusyQ] = useState(null);
@@ -750,8 +783,19 @@ window.__ModuleLoader__.load({
         }
       };
       const reset = () => { setAnswers({}); setNotes({}); setImages({}); originalsRef.current.clear(); setImgNotice({}); setSubmitted(false); setSent(false); setSendError(false); };
+      useEffect(() => {
+        const el = rootRef.current;
+        if (!el) return undefined;
+        const controller = { sessionId: String(props.sessionId || ''), el, collapse: () => setCollapsed(true) };
+        quizAutoControllers.add(controller);
+        const latest = quizLatestDoneTurn.get(controller.sessionId);
+        const ownTurn = quizTurnOf(el);
+        if (latest !== undefined && ownTurn !== null && ownTurn < latest) setCollapsed(true);
+        return () => { quizAutoControllers.delete(controller); };
+      }, [props.sessionId]);
       const toggleCollapsed = () => setCollapsed((v) => !v);
       const collapseButton = h('button', { type: 'button', className: 'tch-btn ghost', style: { padding: '3px 11px', fontSize: 12, borderRadius: 999 }, 'aria-expanded': collapsed ? 'false' : 'true', onClick: toggleCollapsed }, collapsed ? '展开' : '收起');
+      const collapseFooter = h('div', { key: 'collapse', className: 'tch-quiz-collapse-bar', style: { display: 'flex', justifyContent: 'flex-end', marginTop: collapsed ? 10 : 14, paddingTop: collapsed ? 0 : 12, borderTop: collapsed ? 'none' : '1px solid var(--tch-border2)' } }, collapseButton);
       // The host composer listens for drag events on document and keeps its own
       // depth counter. Stop those events at the quiz boundary and reset the host
       // overlay through its native window dragend listener when the drag enters
@@ -761,19 +805,19 @@ window.__ModuleLoader__.load({
       const hasFiles = (e) => Boolean(e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files'));
 
       if (!questions.length) {
-        if (!normalized.sendToAgent) return h('div', { className: 'tch-root tch-card' },
+        if (!normalized.sendToAgent) return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1' },
           h('div', { className: 'tch-head' },
             h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
-            h('div', { className: 'tch-row' }, h(Pill, { tone: 'gray' }, '0 题'), collapseButton)
+            h('div', { className: 'tch-row' }, h(Pill, { tone: 'gray' }, '0 题'))
           ),
-          collapsed ? null : h('div', { className: 'tch-muted' }, '表单里还没有题目（questions 为空）。')
+          collapsed ? null : h('div', { className: 'tch-muted' }, '表单里还没有题目（questions 为空）。'),
+          collapseFooter
         );
-        return h('div', { className: 'tch-root tch-card' },
+        return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1' },
           h('div', { className: 'tch-head' },
             h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
             h('div', { className: 'tch-row' },
-              submitted ? h(Pill, { tone: sendError ? 'red' : (sent ? 'green' : 'gray') }, sendError ? '未送达' : (sent ? '老师已收到' : '已提交')) : h(Pill, { tone: 'purple' }, '空表单'),
-              collapseButton
+              submitted ? h(Pill, { tone: sendError ? 'red' : (sent ? 'green' : 'gray') }, sendError ? '未送达' : (sent ? '老师已收到' : '已提交')) : h(Pill, { tone: 'purple' }, '空表单')
             )
           ),
           collapsed ? null : [
@@ -782,17 +826,17 @@ window.__ModuleLoader__.load({
               sendError ? h(Pill, { tone: 'red' }, '未送达，请重试') : null,
               h('button', { type: 'button', className: 'tch-btn ghost', onClick: reset }, '重新作答')
             ) : h('button', { key: 'submit', type: 'button', className: 'tch-btn primary block', onClick: submit }, '直接提交')
-          ]
+          ],
+          collapseFooter
         );
       }
 
-      return h('div', { className: 'tch-root tch-card' },
+      return h('div', { ref: rootRef, className: 'tch-root tch-card', 'data-tch-quiz-card': '1' },
         h('div', { className: 'tch-head' },
           h('div', { className: 'tch-title' }, h(MathText, { text: normalized.title })),
           h('div', { className: 'tch-row' },
             h(Pill, { tone: 'gray' }, questions.length + ' 题'),
-            submitted ? h(Pill, { tone: correctCount === autoCount && wrongCount === 0 ? 'green' : 'orange' }, '已提交') : (normalized.sendToAgent ? h(Pill, { tone: 'purple' }, '提交后发送给老师') : h(Pill, { tone: 'gray' }, '仅本地判分')),
-            collapseButton
+            submitted ? h(Pill, { tone: correctCount === autoCount && wrongCount === 0 ? 'green' : 'orange' }, '已提交') : (normalized.sendToAgent ? h(Pill, { tone: 'purple' }, '提交后发送给老师') : h(Pill, { tone: 'gray' }, '仅本地判分'))
           )
         ),
         collapsed ? null : [
@@ -888,7 +932,8 @@ window.__ModuleLoader__.load({
           ) : h('div', { key: 'submit', style: { marginTop: 18 } },
           h('button', { type: 'button', className: 'tch-btn primary block', onClick: submit }, normalized.sendToAgent ? '提交' : '提交并查看解析')
           )
-        ]
+        ],
+        collapseFooter
       );
     }
 
@@ -1973,13 +2018,16 @@ window.__ModuleLoader__.load({
         if (!frame) return undefined;
         if (frameRef.current && frameRef.current !== frame) { try { frameRef.current.removeAttribute('data-tch-dock'); frameRef.current.removeAttribute('data-tch-shell'); } catch {} }
         frameRef.current = frame;
-        if (vis === 'off') { frame.removeAttribute('data-tch-dock'); frame.removeAttribute('data-tch-shell'); return undefined; }
+        // The timer pill may be visible in ordinary sessions when set to "always", but
+        // only a teaching session in focused mode may reserve space beside the chat.
+        const isTeaching = activePreset === 'teaching';
+        if (!isTeaching || vis === 'off') { frame.removeAttribute('data-tch-dock'); frame.removeAttribute('data-tch-shell'); return undefined; }
         frame.setAttribute('data-tch-shell', '1');
         const dock = (focus || focusPhase) ? focusDock : '';
         if (dock === 'left' || dock === 'right') frame.setAttribute('data-tch-dock', dock);
         else frame.removeAttribute('data-tch-dock');
         return undefined;
-      }, [open, focus, focusPhase, focusDock, data && data.settings && data.settings.timerVisibility]);
+      }, [open, focus, focusPhase, focusDock, activePreset, data && data.settings && data.settings.timerVisibility]);
       useEffect(() => () => { const f = frameRef.current; if (f) { try { f.removeAttribute('data-tch-dock'); f.removeAttribute('data-tch-shell'); } catch {} } }, []);
 
       const beginDrag = (e) => {
@@ -2195,6 +2243,7 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'teaching.timer' }, TimerPanel));
       ctx.slots.inject('settings.section', () => ctx.slots.register({ name: 'settings.section', id: 'teaching-timer', order: 30, label: () => '学习计时' }, TeachingControlPage));
       ctx.slots.inject('conversation.session.header.actions', () => ctx.slots.register({ name: 'conversation.session.header.actions', id: 'agent-preset', order: -10, priority: -1 }, TeachingPresetLabel));
+      ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'teaching:quiz-autocollapse', inject: (sessionId) => ({ sessionId }) }, QuizTurnTail));
     }
 
     return { inject: ['slots'], apply };

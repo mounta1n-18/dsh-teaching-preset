@@ -2,43 +2,16 @@
 
 DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`（学习模式）与 `dsh-rich-content`（富内容呈现与搜图）合并为一个对外插件 `dsh-teaching-preset`，并融合了上游 `dsh-rich-ui-next` 的声明式富 UI 能力。安装一次即可获得教学预设、富内容围栏、图片搜索与 `rich-ui` 全套功能。
 
-- 当前版本：**0.5.0**
+- 当前版本：**0.5.1**
 - DSH 兼容范围：`>=0.4.0-rc.1 <0.4.2-0`（含 `0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.1-alpha.*`，不含 `0.4.2` 及以上）
 - 主仓库：<https://github.com/mounta1n-18/dsh-teaching-preset>
 - 原富内容仓库已并入本包二级目录，保留只读说明：<https://github.com/mounta1n-18/dsh-rich-content>
 - 许可：LICENSE 为 MITNC-1.0（MIT + NO CLAUDE）；`packages/rich-ui-next` 保留上游作者版权与许可文件。
 
-### 0.4.3 修复
-- 全部题型的作答输入统一为窄输入框：随输入行数增宽、满行可读，支持直接打字、拖入或粘贴图片，不再显示突兀的虚线图片占位框。
-- 选择题、填空题、自选组合等题型的补充文字与作答图片都会随表单提交一起发送；图片通过 DSH 附件服务转为真正的图像内容块，模型可以直接看见图片，不再只收到本地路径。
-- 本地判分与解析保持不变；无图提交不经过附件服务，文字答案照常送达。
-
-### 0.5.0 更新
-- 选填题支持一键「收起 / 展开」：多题长表单可折叠，收起后保留标题、题数、状态与展开按钮。
-- 修复向表单作答区拖入图片后卡在 DSH 宿主「文件或图片拖动到此处即可添加」遮罩的问题：表单边界接管拖拽并主动复位宿主拖拽层，图片仍只进入当前题目，不会误加到聊天输入框。
-- 专注模式首次进入固定默认居中：布局偏好升级到 v4 持久化键，旧版本残留的居右偏好不再影响新安装。
-- 教学规程加入第一性原理推演：每轮理论讲解前先在后台写清原始问题、旧方法为何不足、为何必须发展该理论或概念，再逐级追问「为什么」推出定义、假设、公式与结论，之后才用直觉与例子讲解。
-- 取消错题本：保留本地判分、答案解析与错题数量提示，不再写入本地错题记录，并移除主观题旁的错题收集按钮。
-
-### 0.4.2 更新
-- 富内容汇报改为全局默认硬规则：在所有预设中，实质回答的主内容必须由富组件承载，禁止退回「普通 Markdown 正文 + GFM 表格 + 末尾一个 callout」；有多个维度时至少组合两类互补组件。
-- 同步收紧 `rich-content`、`rich-ui` 与教学预设提示词：移除“普通表格不必套卡片”“正文优先原生 Markdown”等相互矛盾的宽松措辞；复杂对比、图表、流程与交互优先使用 `rich-ui`，旧围栏保留为快捷补充。
-
-### 0.4.1 修复
-- 修复在 npm 安装后的 DSH 0.4.1-alpha.2 上「学习模式」显示加载失败、日志为 `teaching-agent (./agent.js): never started` 的问题。
-- 根 `cordis.patch.yml` 的 rich-content、teaching-preset、teaching-agent 三个入口全部改用稳定包导出名（`dsh-teaching-preset/rich-content`、`dsh-teaching-preset`、`dsh-teaching-preset/agent`），不再使用会被 DSH 按 profile 目录解析的 `./` 相对路径。
-- 自检新增回归断言：禁止根补丁出现相对插件入口，并校验三个导出目标文件存在。
-
-### 0.4.0 更新
-- 番茄钟倒计时支持“归零后继续计时（超时）”：到点不自动暂停，在计时器角落与专注模式中实时显示 `已超时 +HH:MM:SS`；暂停保留超时，`teach_timer_read` 与计时状态文本向模型返回 `overtime / expired / overtimeMs`，`teach_timer_control` 可用 `overtime:true` 或 `set_overtime` 开关。
-- 修复首次进入专注模式默认居右：现在首次默认居中，布局偏好改用新的 v3 持久化键。
-- `rich-ui` 与 `rich-content` 提示词改以 DSH 原生富 UI 内部能力呈现，默认鼓励在讲解、总结、报告、对比、计划与互动控件中主动使用；去掉“逐块强制校验、失败两次就退回纯文本”等劝退与冗余说明，保留大块/陌生字段按需调用 `rich_ui_validate`。
-
-### 0.3.1 修复
-- 表格单元格里用反引号包住的六档强调标记（如 `` `**加粗**` ``）现在会渲染成真实的加粗/加大/减淡/减小样式。
-- `rich-ui` 的声明式围栏改为在客户端加载早期注册，且单个子模块 apply 失败不再拖累其它模块，仪表盘/计算器/实体卡片恢复正常渲染。
-- 作答图片右上角的移除按钮居中对齐；单选题再次点击已选项可取消作答。
-- 表单提交统一走官方 `createUserMessage` 等价的冻结用户消息并通过 `agent.followup` 静默入队，返回消息 id 与持久化状态。
+### 0.5.1 修复
+- 修复 `rich-ui` 表格、提示块与正文中 LaTeX 公式原样显示的问题：内联解析器支持 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`，表格与富文本单元格统一交给 DSH 自带的 `MarkdownText` 渲染。
+- 选填题表单的「收起 / 展开」按钮移到题目卡片底部；模型完成第 n 轮回答后，自动折叠第 n-1 轮及更早轮次的题目卡片，当前一轮保持展开。
+- 专注模式贴边时只让「学习模式」会话为主会话栏避让；切换到普通预设的会话后恢复全宽，不再残留左侧留白。
 
 ## 安装与升级
 
@@ -95,7 +68,7 @@ DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`
 ### 计时器与专注模式
 
 - 右侧「计时器」药丸展开 iOS 风格卡片：正计时/倒计时、时/分/秒三列滚轮、自定义圆角学科下拉、可选「不计入 AI 工作用时」、开始/暂停/重置。
-- 专注模式首次进入固定默认居中（v4 新键，不继承旧版居右偏好），位置（左/中/右）跨会话持久化；树苗只在运行时生长，暂停冻结，结束时苹果掉落提醒休息。
+- 专注模式首次进入固定默认居中（v4 新键，不继承旧版居右偏好），位置（左/中/右）跨会话持久化；只在「学习模式」会话中为贴边计时器让出主会话栏，普通会话不避让；树苗只在运行时生长，暂停冻结，结束时苹果掉落提醒休息。
 - 倒计时可选“归零后继续计时（超时）”：到点不自动暂停，在计时器角落和专注模式实时显示已超时多久；模型可通过 `teach_timer_read` 读取 `overtimeMs`，判断学生额外花费的时间并提醒休息。
 - 模型工具 `teach_timer_control` 可排定 `schedule_start`，支持 `studyMinutes` 与 `questionMinutes` 拆分学习与做题时间（后端相加为总倒计时）；倒计时在**当轮模型回答结束时**启动。`teach_timer_read` 读取状态、超时字段与近 24 小时历史；`teach_timer_control` 的 `overtime:true` 或 `set_overtime` 可开/关归零后继续计时。系统约每 3 轮自动附上计时状态。计时工具仅 `teaching` 预设可用。
 
@@ -105,13 +78,13 @@ DeepSeek Harness（DSH）的统一插件包：把原来的 `dsh-teaching-preset`
 
 ## 富内容模块（所有预设可用）
 
-- 正文优先原生 Markdown：六档强调（`**加粗**`、`### 加大`、`~~减淡~~`、`*减小*`、`## 加粗&加大`、`# 加粗&更大`）与无框 GFM 表格；彩色只作点睛，`pills` 仅作小号注释（8 色：blue/cyan/green/amber/red/purple/pink/gray）。
+- 原生 Markdown 六档强调（`**加粗**`、`### 加大`、`~~减淡~~`、`*减小*`、`## 加粗&加大`、`# 加粗&更大`）；彩色只作点睛，`pills` 仅作小号注释（8 色：blue/cyan/green/amber/red/purple/pink/gray）。实质回答以全局富组件规则为准。
 - 围栏：`pills`、`hero`、`callout`、`ptable`、`otable`、`knowledge`、`svg`、`img`、`gallery`。全部支持 LaTeX（内嵌 DSH 自带 MarkdownText/KaTeX）。
 - `web_image_search` 工具：模型自主搜图；宿主端校验公网 DNS、下载并缓存图片，改用同源 `/dsh-rich-content/image?id=...` 地址返回，避免防盗链/过期导致裂图；客户端直链失败也会自动走代理。
 
 ## Rich UI 模块（融合 `dsh-rich-ui-next`）
 
-- 模型可在回答中输出 `rich-ui` 围栏 JSON，渲染指标卡、图表（柱状/折线/面积/环形/散点等）、可排序筛选表格、手风琴、时间线、清单、标签页、局部计算器与表达式、右侧实体面板等；默认提示词鼓励主动使用，校验工具 `rich_ui_validate` 可在输出前按需检查 JSON 并给出路径诊断。
+- 模型可在回答中输出 `rich-ui` 围栏 JSON，渲染指标卡、图表（柱状/折线/面积/环形/散点等）、可排序筛选表格、手风琴、时间线、清单、标签页、局部计算器与表达式、右侧实体面板等；表格、提示块与富文本均支持 LaTeX；默认提示词鼓励主动使用，校验工具 `rich_ui_validate` 可在输出前按需检查 JSON 并给出路径诊断。
 - 上游 `dsh-rich-ui-next@1.5.4` 的发布编译产物（`lib/host/`）、提示词、locale、配置补丁与许可保留在 `packages/rich-ui-next/`，并由根 `index.js` 组合应用；不包含上游 TypeScript 源码与测试。
 - 上游提示词/参考资料位于 `packages/rich-ui-next/prompt-rich-ui/`。
 - 功能核对、自动化证据与需重启后复测项见 [`docs/RICH-UI-PARITY.md`](docs/RICH-UI-PARITY.md)；克制线条综合演示在 [`docs/demos/restrained-signal-map.rich-ui.json`](docs/demos/restrained-signal-map.rich-ui.json)。
@@ -127,6 +100,6 @@ npm pack --dry-run
 ## 发布流程（维护者）
 
 1. 确认 `npm whoami` 已登录（当前环境可能返回 E401，需要先 `npm login`）。
-2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.0` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
-3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.4.2` 并推送 `main` 与 tag，创建 Release。
+2. `npm test` 通过后 `npm publish --access public` 发布 `dsh-teaching-preset@0.5.1` 到 npm（若开启 2FA，按提示输入一次性密码或使用带 OTP 的发布方式）。
+3. GitHub：`git add -A && git commit`，创建 annotated tag `v0.5.1` 并推送 `main` 与 tag，创建 Release。
 4. 发布后核对 npm 页面与 GitHub Release 一致。
